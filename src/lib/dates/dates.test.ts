@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDate, parseDate, today } from "./dates";
+import {
+  currentPeriod,
+  formatDate,
+  formatPeriod,
+  parseDate,
+  periodOf,
+  shiftPeriod,
+  today,
+} from "./dates";
+import { PERIOD_CASES } from "./period-cases";
 
 describe("formatDate", () => {
   it("shows a calendar date as dd/mm/aaaa", () => {
@@ -32,4 +41,38 @@ describe("parseDate", () => {
       expect(parseDate(input)).toEqual({ ok: false });
     },
   );
+});
+
+describe("periodOf", () => {
+  it.each(PERIOD_CASES)("puts %s in the Period starting %s", (date, period) => {
+    expect(periodOf(date)).toBe(period);
+  });
+});
+
+describe("shiftPeriod", () => {
+  it("steps one Period forward and back", () => {
+    expect(shiftPeriod("2027-03-01", 1)).toBe("2027-04-01");
+    expect(shiftPeriod("2027-03-01", -1)).toBe("2027-02-01");
+  });
+
+  it("crosses years", () => {
+    expect(shiftPeriod("2026-12-01", 1)).toBe("2027-01-01");
+    expect(shiftPeriod("2027-01-01", -1)).toBe("2026-12-01");
+  });
+});
+
+describe("formatPeriod", () => {
+  it("names a Period after its month, in pt-BR", () => {
+    expect(formatPeriod("2027-02-01")).toBe("Fevereiro 2027");
+    expect(formatPeriod("2027-03-01")).toBe("Março 2027");
+  });
+});
+
+describe("currentPeriod", () => {
+  it("is the Period today falls in, in São Paulo", () => {
+    // 23:00 on 31/01/2027 in São Paulo is already 01/02 in UTC.
+    expect(currentPeriod(new Date("2027-02-01T02:00:00Z"))).toBe("2027-02-01");
+    // 31/01/2027 itself opens Fevereiro.
+    expect(currentPeriod(new Date("2027-01-31T12:00:00Z"))).toBe("2027-02-01");
+  });
 });

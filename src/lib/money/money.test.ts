@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type Centavos, formatBRL, parseBRL, sum } from "./money";
+import { type Centavos, formatBRL, formatTyped, parseBRL, sum } from "./money";
 
 /** Intl uses non-breaking spaces; compare with plain spaces. */
 const plain = (s: string) => s.replace(/\s/g, " ");
@@ -46,5 +46,17 @@ describe("sum", () => {
 
   it("adds centavos without rounding error", () => {
     expect(plain(formatBRL(sum([amount("0,10"), amount("0,20")])))).toBe("R$ 0,30");
+  });
+});
+
+describe("formatTyped", () => {
+  it("writes an amount the way it would be typed, without sign or symbol", () => {
+    expect(formatTyped(123456)).toBe("1.234,56");
+    expect(formatTyped(-4590)).toBe("45,90");
+    expect(formatTyped(0)).toBe("0,00");
+  });
+
+  it("reads back to the same amount", () => {
+    expect(parseBRL(formatTyped(100_000_00))).toEqual({ ok: true, amount: 100_000_00 });
   });
 });

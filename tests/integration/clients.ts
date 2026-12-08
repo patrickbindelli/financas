@@ -7,6 +7,12 @@ export const seedUsers = {
   stranger: { email: "estranho@financas.test", password: "senha-de-teste" },
 } as const;
 
+/** The seed Partners' user ids, as Earners. */
+export const partnerIds = {
+  partnerA: "00000000-0000-4000-8000-00000000000a",
+  partnerB: "00000000-0000-4000-8000-00000000000b",
+} as const;
+
 function env(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is not set; see .env.example`);
@@ -48,9 +54,20 @@ export function adminClient(): SupabaseClient {
 export const TEST_PREFIX = "Teste";
 
 export async function deleteTestCategories() {
+  // Transactions refer to Categories, so they go first.
+  await resetLedger();
   const { error } = await adminClient()
     .from("categories")
     .delete()
     .ilike("name", `${TEST_PREFIX}%`);
   if (error) throw new Error(`cleanup failed: ${error.message}`);
+}
+
+/** Removes every Transaction and the Opening balance, bypassing RLS. */
+export async function resetLedger() {
+  const admin = adminClient();
+  const transactions = await admin.from("transactions").delete().not("id", "is", null);
+  if (transactions.error) throw new Error(`cleanup failed: ${transactions.error.message}`);
+  const opening = await admin.from("opening_balance").delete().eq("id", true);
+  if (opening.error) throw new Error(`cleanup failed: ${opening.error.message}`);
 }

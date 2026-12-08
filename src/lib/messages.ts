@@ -21,5 +21,19 @@ export const messages = {
     "Já existe uma categoria ativa com esse nome. Renomeie-a antes de restaurar esta.",
   categoryProtected:
     "A categoria do cartão de crédito não pode ser arquivada nem mudar de tipo.",
+  calendarDateInvalid: "Data inválida.",
+  futureDate: "A data não pode ser depois de hoje.",
+  amountZero: "Informe um valor maior que zero.",
+  categoryRequired: "Escolha uma categoria.",
+  earnerRequired: "Escolha quem recebeu.",
+  descriptionTooLong: "Use no máximo 200 caracteres.",
+  periodTooFar: "Escolha o período da data ou um dos vizinhos.",
+  categoryArchived: "Essa categoria está arquivada. Escolha outra.",
+  beforeOpeningBalance:
+    "Essa data é anterior ao saldo inicial, que já inclui essa movimentação.",
+  openingBalanceMissing: "Informe o saldo inicial antes de lançar transações.",
+  openingBalanceAfterTransactions:
+    "Já há transações antes dessa data. O saldo inicial precisa ser de antes delas.",
+  offline: "Sem conexão. Não foi possível salvar; tente de novo quando a internet voltar.",
   unexpected: "Algo deu errado. Tente novamente.",
 } as const;
