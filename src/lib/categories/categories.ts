@@ -67,7 +67,8 @@ function failure(
 ): { ok: false; error: string } {
   if (error.code === "23505") return { ok: false, error: nameClash };
   if (error.code === "23514") return { ok: false, error: messages.categoryProtected };
-  throw error;
+  console.error("Category change refused by the database", error);
+  return { ok: false, error: messages.unexpected };
 }
 
 function validate(values: CategoryInput) {

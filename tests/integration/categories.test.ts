@@ -136,3 +136,22 @@ describe("the Card bill Category", () => {
     });
   });
 });
+
+describe("when the database refuses for another reason", () => {
+  const unexpected = { ok: false, error: "Algo deu errado. Tente novamente." };
+
+  it("tells someone who isn't a Partner that it failed, without crashing", async () => {
+    const stranger = await signedInClient("stranger");
+    expect(
+      await createCategory(stranger, { name: `${TEST_PREFIX} Intruso`, kind: "fixed" }),
+    ).toEqual(unexpected);
+  });
+
+  it("tells a Partner that it failed when the Category no longer exists", async () => {
+    const missing = "00000000-0000-4000-8000-000000000999";
+    expect(await archiveCategory(db, missing)).toEqual(unexpected);
+    expect(await updateCategory(db, missing, { name: `${TEST_PREFIX} X`, kind: "fixed" })).toEqual(
+      unexpected,
+    );
+  });
+});
