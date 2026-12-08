@@ -49,7 +49,7 @@
 
 ## 8. Integration check
 
-- [ ] 8.1 Run the whole suite (`pnpm lint`, `pnpm build`, `pnpm test:unit`, `pnpm test:integration`, `pnpm test:e2e`) against a freshly reset local database. Verify that everything passes
+- [x] 8.1 Run the whole suite (`pnpm lint`, `pnpm build`, `pnpm test:unit`, `pnpm test:integration`, `pnpm test:e2e`) against a freshly reset local database. Verify that everything passes
 
 ## Workflow follow-up
 
