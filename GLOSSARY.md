@@ -11,7 +11,7 @@ _Avoid_: User, member, account, admin
 ## Money movements
 
 **Transaction**:
-A single money movement recorded individually, with its date, amount in BRL, description, and the Period it counts toward.
+A single money movement that has already happened, recorded individually, with its date, amount in BRL, description, and the Period it counts toward. The Period follows from the date unless a Partner moves it to the next or previous Period, as with a salary paid a day early.
 _Avoid_: Entry, record, lançamento
 
 **Income**:
@@ -23,7 +23,7 @@ The partner whose work produced an Income.
 _Avoid_: Owner, user
 
 **Expense**:
-A Transaction paying money out of the shared pool for something consumed. Moving money into a Reserve is not an Expense.
+A Transaction paying money out of the shared pool for something consumed. Moving money into a Reserve is not an Expense. A refund is a negative Expense in the original Category, not an Income.
 _Avoid_: Cost, spending, despesa, gasto
 
 **Card bill**:
@@ -33,7 +33,7 @@ _Avoid_: Fatura, statement, card purchase
 ## Classification
 
 **Category**:
-A named bucket every Expense belongs to, such as Housing or Groceries.
+A named bucket every Expense belongs to, such as Housing or Groceries. Incomes have no Category.
 _Avoid_: Tag, label, type
 
 **Kind**:
@@ -61,7 +61,7 @@ _Avoid_: Yield entry, rendimento
 ## The shared account
 
 **Opening balance**:
-What the shared account held when the couple started using the app.
+What the shared account held on the date the couple started using the app. Transactions before that date are already part of it and are not recorded.
 
 **Expected balance**:
 What the shared account should hold now, according to the Opening balance and every Transaction since. It is compared with the bank to catch missing Transactions.
@@ -72,6 +72,9 @@ _Avoid_: Current balance, saldo
 **Period**:
 The span of time that one month's money covers, named after the month it funds. It starts on the last day of the previous calendar month, so the salary paid at the end of January opens the February Period.
 _Avoid_: Month, cycle, competência
+
+**Current Period**:
+The Period that today's date falls in.
 
 **Closing**:
 Ending a Period by recording its Allowance payouts, after which its Transactions no longer change. A Transaction discovered late counts toward the open Period instead.
