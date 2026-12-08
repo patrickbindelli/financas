@@ -122,7 +122,7 @@ Either Partner SHALL be able to change a Balance adjustment's difference and dat
 - **THEN** it no longer appears in the Reserve's history, and the Reserve's balance no longer includes it
 
 ### Requirement: Reserves are archived, not deleted
-A Partner SHALL be able to archive a Reserve whose balance is zero, and restore it. An archived Reserve SHALL NOT be offered for new Contributions or Withdrawals, and SHALL NOT accept them, but SHALL keep its history. Reserves SHALL NOT be permanently deleted. Restoring SHALL be rejected when an active Reserve has the same name.
+A Partner SHALL be able to archive a Reserve whose balance is zero, and restore it. An archived Reserve SHALL NOT be offered for new Contributions or Withdrawals, and SHALL NOT accept them, but SHALL keep its history. Its balance SHALL stay at zero: its Starting balance and Balance adjustments SHALL NOT change until it is restored. Reserves SHALL NOT be permanently deleted. Restoring SHALL be rejected when an active Reserve has the same name.
 
 #### Scenario: Archiving an empty Reserve
 - **GIVEN** "Viagem" holds R$ 0,00
@@ -138,6 +138,11 @@ A Partner SHALL be able to archive a Reserve whose balance is zero, and restore 
 - **GIVEN** "Viagem" is archived
 - **WHEN** a Partner picks a Reserve for a new Contribution
 - **THEN** "Viagem" is not among the choices
+
+#### Scenario: Starting balance of an archived Reserve
+- **GIVEN** "Viagem" is archived
+- **WHEN** a Partner tries to change its Starting balance
+- **THEN** the system rejects it, and "Viagem" still holds R$ 0,00
 
 #### Scenario: Restoring
 - **GIVEN** "Viagem" is archived and no active Reserve is named "Viagem"

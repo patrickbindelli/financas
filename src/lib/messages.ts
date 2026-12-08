@@ -43,6 +43,7 @@ export const messages = {
   openingBalanceAfterAdjustments:
     "Já há ajustes de saldo de reserva antes dessa data. O saldo inicial precisa ser de antes deles.",
   reserveNeedsOpeningBalance: "Informe o saldo inicial antes de criar reservas.",
+  adjustmentNeedsOpeningBalance: "Informe o saldo inicial antes de ajustar o saldo de uma reserva.",
   reserveNameRequired: "Informe um nome para a reserva.",
   reserveNameInUse: "Já existe uma reserva ativa com esse nome.",
   reserveRestoreNameClash:

@@ -343,6 +343,9 @@ export type AdjustmentResult = { ok: true; id: string } | Failure<AdjustmentFiel
 
 /** An adjustment refused for its date points at the date field. */
 function adjustmentFailure<F extends "date" | string>(error: DbError): Failure<F> {
+  if (error.message === "opening_balance_missing") {
+    return { ok: false, error: messages.adjustmentNeedsOpeningBalance };
+  }
   const refused = failure<F>(error, { gone: messages.adjustmentGone });
   return error.message?.startsWith("transaction_") ? { ...refused, field: "date" as F } : refused;
 }

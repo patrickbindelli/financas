@@ -31,8 +31,9 @@ create unique index reserves_active_name_key
   where archived_at is null;
 
 -- Trims names, refuses a Reserve while there is no Opening balance (the
--- Starting balance counts as held since its date), and archives a Reserve only
--- once it is empty. SECURITY DEFINER so it reads the Opening balance and the
+-- Starting balance counts as held since its date), archives a Reserve only
+-- once it is empty, and keeps an archived Reserve's balance at zero: its
+-- Starting balance can't change until it is restored. SECURITY DEFINER so it reads the Opening balance and the
 -- balance whoever is writing; RLS still decides who may write.
 create function public.reserves_guard()
 returns trigger
@@ -47,7 +48,16 @@ begin
     if not exists (select 1 from public.opening_balance) then
       raise exception 'opening_balance_missing' using errcode = 'check_violation';
     end if;
+    -- A Reserve is archived after it is created, once it is empty.
+    if new.archived_at is not null then
+      raise exception 'reserve_archived' using errcode = 'check_violation';
+    end if;
   else
+    if old.archived_at is not null and new.archived_at is not null
+      and new.starting_balance is distinct from old.starting_balance then
+      raise exception 'reserve_archived' using errcode = 'check_violation';
+    end if;
+
     new.created_at := old.created_at;
     new.updated_at := now();
 
@@ -190,7 +200,9 @@ create table public.balance_adjustments (
 create index balance_adjustments_reserve_idx on public.balance_adjustments (reserve_id);
 
 -- The Transaction date rules, the Recorder, and no write at all to an archived
--- Reserve. SECURITY DEFINER for the same reason as `transactions_guard`.
+-- Reserve. The Reserve rows are locked first, as `transactions_reserve_guard`
+-- does, so archiving and adjusting take turns. SECURITY DEFINER for the same
+-- reason as `transactions_guard`.
 create function public.balance_adjustments_guard()
 returns trigger
 language plpgsql
@@ -200,6 +212,15 @@ as $$
 declare
   opening_date date;
 begin
+  -- Locked in id order, so two writes on the same Reserves can't deadlock.
+  perform 1 from public.reserves r
+  where r.id in (
+    case when tg_op <> 'DELETE' then new.reserve_id end,
+    case when tg_op <> 'INSERT' then old.reserve_id end
+  )
+  order by r.id
+  for update;
+
   if exists (
     select 1 from public.reserves r
     where r.archived_at is not null

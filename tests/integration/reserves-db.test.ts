@@ -80,6 +80,14 @@ describe("Reserve rules held by the database", () => {
       expect(error?.code).toBe("23505");
     });
 
+    it("refuses creating a Reserve already archived", async () => {
+      const { error } = await createReserve({
+        starting_balance: 50_000,
+        archived_at: new Date().toISOString(),
+      });
+      expect(error?.message).toMatch(/reserve_archived/);
+    });
+
     it("allows reusing the name of an archived Reserve", async () => {
       const id = await reserve();
       await partner.from("reserves").update({ archived_at: new Date().toISOString() }).eq("id", id);
@@ -243,6 +251,20 @@ describe("archived Reserves", () => {
       const { error } = await write();
       expect(error?.message).toMatch(/reserve_archived/);
       expect(await balanceOf(viagem)).toBe(0);
+    });
+
+    it("refuses changing its Starting balance", async () => {
+      const { error } = await partner
+        .from("reserves")
+        .update({ starting_balance: 50_000 })
+        .eq("id", viagem);
+      expect(error?.message).toMatch(/reserve_archived/);
+      expect(await balanceOf(viagem)).toBe(0);
+    });
+
+    it("lets a Partner rename it", async () => {
+      const { error } = await partner.from("reserves").update({ name: "Viagem 2026" }).eq("id", viagem);
+      expect(error).toBeNull();
     });
 
     it("lets a Partner change only the date of its Withdrawal", async () => {
