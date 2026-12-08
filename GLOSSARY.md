@@ -2,6 +2,12 @@
 
 A shared personal-finance ledger for a couple who pool all income in one account, set money aside in Reserves, and split what's left as personal Allowances.
 
+## People
+
+**Partner**:
+One of the two people who share the finances and use the app, with equal rights to everything in it.
+_Avoid_: User, member, account, admin
+
 ## Money movements
 
 **Transaction**:
