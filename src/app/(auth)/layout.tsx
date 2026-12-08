@@ -1,4 +1,11 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ThemeMenu } from "@/components/theme-menu";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 
 /** Centered card for the signed-out pages (sign-in, password recovery). */
 export default function AuthLayout({ children }: LayoutProps<"/">) {
@@ -7,6 +14,9 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
       <Card className="w-full max-w-sm">
         <CardHeader>
           <CardTitle className="text-xl">Finanças</CardTitle>
+          <CardAction>
+            <ThemeMenu />
+          </CardAction>
         </CardHeader>
         <CardContent>{children}</CardContent>
       </Card>
