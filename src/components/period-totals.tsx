@@ -4,12 +4,18 @@ import { SignedAmount } from "@/components/signed-amount";
 import type { Totals } from "@/lib/transactions/transactions";
 import { cn } from "@/lib/utils";
 
-/** A Period's Income, Expenses and Leftover. Each amount is labelled by its name. */
+/**
+ * A Period's Income, Expenses and Leftover, with its net Contributions
+ * ("Reservas") between Expenses and Leftover when they aren't zero. Each amount
+ * is labelled by its name.
+ */
 export function PeriodTotals({ totals, className }: { totals: Totals; className?: string }) {
+  const showReserves = totals.reserves !== 0;
   return (
-    <dl className={cn("grid grid-cols-3 gap-2", className)}>
+    <dl className={cn("grid gap-2", showReserves ? "grid-cols-4" : "grid-cols-3", className)}>
       <Total label="Receitas" amount={totals.income} kind="plain" />
       <Total label="Despesas" amount={totals.expenses} kind="plain" />
+      {showReserves && <Total label="Reservas" amount={totals.reserves} kind="plain" />}
       <Total label="Sobra" amount={totals.leftover} kind="balance" />
     </dl>
   );

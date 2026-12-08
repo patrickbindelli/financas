@@ -40,6 +40,21 @@ export const messages = {
   openingBalanceMissing: "Informe o saldo inicial antes de lançar transações.",
   openingBalanceAfterTransactions:
     "Já há transações antes dessa data. O saldo inicial precisa ser de antes delas.",
+  openingBalanceAfterAdjustments:
+    "Já há ajustes de saldo de reserva antes dessa data. O saldo inicial precisa ser de antes deles.",
+  reserveNeedsOpeningBalance: "Informe o saldo inicial antes de criar reservas.",
+  reserveNameRequired: "Informe um nome para a reserva.",
+  reserveNameInUse: "Já existe uma reserva ativa com esse nome.",
+  reserveRestoreNameClash:
+    "Já existe uma reserva ativa com esse nome. Renomeie-a antes de restaurar esta.",
+  reserveRequired: "Escolha uma reserva.",
+  reserveArchived:
+    "Essa reserva está arquivada, e o saldo dela não muda mais. Restaure-a antes, ou escolha outra.",
+  reserveNegativeBalance: "A reserva ficaria com saldo negativo.",
+  reserveNotEmpty: "Só dá para arquivar uma reserva com saldo zero. Resgate o que sobrou antes.",
+  reserveGone: "Essa reserva não existe mais.",
+  adjustmentUnchanged: "O saldo informado é igual ao atual. Não há o que ajustar.",
+  adjustmentGone: "Esse ajuste não existe mais. Outra pessoa pode tê-lo excluído.",
   offline: "Sem conexão. Não foi possível salvar; tente de novo quando a internet voltar.",
   unexpected: "Algo deu errado. Tente novamente.",
 } as const;

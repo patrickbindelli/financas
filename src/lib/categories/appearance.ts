@@ -38,10 +38,11 @@ import {
 } from "lucide-react";
 
 /**
- * A Category's colour and icon are keys from fixed sets. The database checks
- * the same keys (see the `categories_color_check` and `categories_icon_check`
- * constraints); the integration tests save every key here so the two can't
- * drift.
+ * A Category's or a Reserve's colour and icon are keys from fixed sets. The
+ * database checks the same keys (see the `categories_color_check`,
+ * `categories_icon_check`, `reserves_color_check` and `reserves_icon_check`
+ * constraints); the integration tests save every key here on both tables so
+ * the lists can't drift.
  */
 
 export const CATEGORY_COLORS = [

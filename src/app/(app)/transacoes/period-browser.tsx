@@ -25,6 +25,7 @@ import type {
   Transaction,
 } from "@/lib/transactions/transactions";
 
+import { presetFrom } from "../_transactions/preset";
 import type { FormOptions } from "../_transactions/use-transaction-draft";
 import { Timeline } from "./timeline";
 import { TransactionEditor } from "./transaction-row";
@@ -63,13 +64,17 @@ export function PeriodBrowser({
   const entryAmount = useRef<HTMLInputElement>(null);
 
   // "Adicionar" in the sidebar opens this page with `?novo=1`: focus the entry
-  // row, then drop the parameter so a reload doesn't do it again.
+  // row, then drop the parameter so a reload doesn't do it again. A Reserve
+  // card's shortcut adds `reserva` and `tipo`, which preset the entry row.
   const focusEntry = params.get("novo") === "1";
+  const preset = focusEntry ? presetFrom(params.get("reserva"), params.get("tipo")) : undefined;
   useEffect(() => {
     if (!focusEntry) return;
     entryAmount.current?.focus();
     const updated = new URLSearchParams(window.location.search);
     updated.delete("novo");
+    updated.delete("reserva");
+    updated.delete("tipo");
     const query = updated.toString();
     window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
   }, [focusEntry]);
@@ -90,6 +95,8 @@ export function PeriodBrowser({
   const hrefFor = (target: Period) => {
     const updated = new URLSearchParams(params.toString());
     updated.delete("novo");
+    updated.delete("reserva");
+    updated.delete("tipo");
     updated.set("periodo", periodParam(target));
     return `/transacoes?${updated}`;
   };
@@ -181,7 +188,7 @@ export function PeriodBrowser({
             days={days}
             partners={partners}
             options={options}
-            entry={<TransactionEditor options={options} amountRef={entryAmount} />}
+            entry={<TransactionEditor options={options} preset={preset} amountRef={entryAmount} />}
           />
           {days.length === 0 && (
             <p className="text-muted-foreground">

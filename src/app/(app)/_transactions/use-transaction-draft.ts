@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { type AmountValue, amountText } from "@/components/amount-input";
-import type { ComboboxCategory } from "@/components/category-combobox";
+import type { ComboboxCategory, PickerItem } from "@/components/category-combobox";
 import type { Category } from "@/lib/categories/categories";
 import { type CalendarDate, periodOf, shiftPeriod, today } from "@/lib/dates/dates";
 import { messages } from "@/lib/messages";
@@ -22,6 +22,7 @@ import type {
   TransactionKind,
 } from "@/lib/transactions/transactions";
 
+import type { DraftPreset } from "./preset";
 import {
   createTransactionAction,
   deleteTransactionAction,
@@ -31,10 +32,15 @@ import {
 /** A Category as the forms offer it. */
 export type FormCategory = Pick<Category, "id" | "name" | "kind" | "isCardBill" | "color" | "icon">;
 
+/** A Reserve as the forms offer it. */
+export type FormReserve = Pick<PickerItem, "id" | "name" | "color" | "icon">;
+
 /** What the Transaction forms offer. */
 export type FormOptions = {
   /** Active Categories, most used first. */
   categories: FormCategory[];
+  /** Active Reserves, for Contributions and Withdrawals. */
+  reserves: FormReserve[];
   /** Both Partners: the Earners and Spenders to choose from. */
   partners: Partner[];
   /** Past Expense descriptions, latest first. */
@@ -52,13 +58,21 @@ export const COUPLE = "";
 
 const isDate = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text);
 
-function initialValues(options: FormOptions, transaction?: Transaction, day = options.today) {
+function initialValues(
+  options: FormOptions,
+  transaction?: Transaction,
+  day = options.today,
+  preset?: DraftPreset,
+) {
   const spender = transaction && spenderOf(transaction);
+  // A preset Reserve counts only while it is active.
+  const presetReserve = preset && options.reserves.some((r) => r.id === preset.reserveId);
   return {
-    kind: transaction?.kind ?? ("expense" as TransactionKind),
+    kind: transaction?.kind ?? (preset?.kind ?? ("expense" as TransactionKind)),
     amount: (transaction ? Math.abs(transaction.amount) : null) as AmountValue,
     refund: transaction ? transaction.kind === "expense" && transaction.amount < 0 : false,
     categoryId: transaction?.category?.id ?? "",
+    reserveId: transaction?.reserve?.id ?? (presetReserve ? preset.reserveId : ""),
     earnerId: transaction?.earner?.id ?? options.partnerId,
     /** Partner id, or COUPLE. */
     spenderId: spender && spender !== "couple" ? spender.id : spender ? COUPLE : options.partnerId,
@@ -78,8 +92,27 @@ export type DraftValues = ReturnType<typeof initialValues>;
  * Transaction: quick-add, the edit page, and the desktop rows. Saving goes
  * through the same Server Actions, so validation and messages are the same.
  */
-export function useTransactionDraft(options: FormOptions, transaction?: Transaction) {
-  const [values, setValues] = useState(() => initialValues(options, transaction));
+export function useTransactionDraft(
+  options: FormOptions,
+  transaction?: Transaction,
+  /** For a new Transaction: the kind and Reserve to start on. */
+  preset?: DraftPreset,
+) {
+  const [values, setValues] = useState(() =>
+    initialValues(options, transaction, options.today, preset),
+  );
+
+  // A Reserve card's shortcut can arrive while the form is already open (the
+  // desktop entry row): switch to it, keeping whatever else was typed.
+  const presetKey = preset && `${preset.kind}:${preset.reserveId}`;
+  const [appliedPreset, setAppliedPreset] = useState(presetKey);
+  if (presetKey !== appliedPreset) {
+    setAppliedPreset(presetKey);
+    if (preset && !transaction) {
+      const { kind, reserveId } = initialValues(options, undefined, options.today, preset);
+      setValues((v) => ({ ...v, kind, reserveId }));
+    }
+  }
   const [failure, setFailure] = useState<DraftFailure | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -130,6 +163,13 @@ export function useTransactionDraft(options: FormOptions, transaction?: Transact
   const current = transaction?.category;
   if (current && !categories.some((c) => c.id === current.id)) categories.push(current);
 
+  // The active Reserves, plus an archived one the Transaction already has.
+  const reserves: PickerItem[] = [...options.reserves];
+  const currentReserve = transaction?.reserve;
+  if (currentReserve && !reserves.some((r) => r.id === currentReserve.id)) {
+    reserves.push(currentReserve);
+  }
+
   const activeCategoryIds = new Set(options.categories.map((c) => c.id));
   const suggestions =
     values.kind === "expense"
@@ -143,7 +183,10 @@ export function useTransactionDraft(options: FormOptions, transaction?: Transact
     .map((by) => shiftPeriod(basePeriod, by))
     .filter((period) => period >= firstPeriod);
 
-  /** Back to an empty draft for the next entry, keeping the date and the kind. */
+  /**
+   * Back to an empty draft for the next entry, keeping the date and the kind,
+   * Guardar or Resgatar included. The Reserve is cleared like the Category.
+   */
   const resetForNext = () => {
     const now = syncDay();
     setValues((v) => {
@@ -171,6 +214,7 @@ export function useTransactionDraft(options: FormOptions, transaction?: Transact
       period: values.period,
       description: values.description,
       categoryId: values.categoryId,
+      reserveId: values.reserveId,
       earnerId: values.earnerId,
       spenderId: values.spenderId,
     };
@@ -209,6 +253,7 @@ export function useTransactionDraft(options: FormOptions, transaction?: Transact
     changeCategory,
     chooseSpender,
     categories,
+    reserves,
     suggestions,
     periods,
     day,

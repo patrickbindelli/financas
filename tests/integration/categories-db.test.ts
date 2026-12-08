@@ -12,6 +12,7 @@ import {
 import {
   anonymousClient,
   deleteTestCategories,
+  resetLedger,
   signedInClient,
   TEST_PREFIX,
 } from "./clients";
@@ -121,6 +122,32 @@ describe("Category colour and icon", () => {
       .from("categories")
       .insert({ name: `${TEST_PREFIX} Desconhecida`, kind: "variable", [column]: value });
     expect(error?.code).toBe("23514");
+  });
+});
+
+// Reserves share the Category colours and icons, checked by a list of their own.
+describe("Reserve colour and icon", () => {
+  beforeAll(async () => {
+    await resetLedger();
+    const { error } = await partner
+      .from("opening_balance")
+      .insert({ amount: 0, date: "2026-01-01" });
+    if (error) throw new Error(error.message);
+  });
+  afterAll(resetLedger);
+
+  it.each(CATEGORY_COLORS)("accepts the colour %s", async (color) => {
+    const { error } = await partner
+      .from("reserves")
+      .insert({ name: `${TEST_PREFIX} Cor ${color}`, color });
+    expect(error).toBeNull();
+  });
+
+  it.each(CATEGORY_ICON_KEYS)("accepts the icon %s", async (icon) => {
+    const { error } = await partner
+      .from("reserves")
+      .insert({ name: `${TEST_PREFIX} Ícone ${icon}`, icon });
+    expect(error).toBeNull();
   });
 });
 

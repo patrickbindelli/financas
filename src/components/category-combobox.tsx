@@ -1,6 +1,6 @@
 "use client";
 
-import { CategoryChip, type ChipCategory } from "@/components/category-chip";
+import { AppearanceChip, type ChipItem } from "@/components/category-chip";
 import {
   Combobox,
   ComboboxContent,
@@ -14,37 +14,58 @@ import { CATEGORY_ICONS, COLOR_CLASSES } from "@/lib/categories/appearance";
 import { fold } from "@/lib/transactions/display";
 import { cn } from "@/lib/utils";
 
-export type ComboboxCategory = ChipCategory & { id: string; archived?: boolean };
+export type PickerItem = ChipItem & { id: string; archived?: boolean };
+export type ComboboxCategory = PickerItem;
+
+type PickerProps = {
+  id?: string;
+  /** The chosen item's id, or empty. */
+  value: string;
+  onValueChange: (id: string) => void;
+  className?: string;
+  "aria-invalid"?: boolean;
+  "aria-label"?: string;
+};
 
 /** Picks a Category by typing or from the list, each shown as its chip, in the order given. */
 export function CategoryCombobox({
-  id,
   categories,
+  ...props
+}: PickerProps & { categories: PickerItem[] }) {
+  return (
+    <AppearanceCombobox items={categories} empty="Nenhuma categoria encontrada." {...props} />
+  );
+}
+
+/** Picks a Reserve by typing or from the list, each shown as its chip, sorted by name. */
+export function ReserveCombobox({
+  reserves,
+  ...props
+}: PickerProps & { reserves: PickerItem[] }) {
+  const byName = [...reserves].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  return <AppearanceCombobox items={byName} empty="Nenhuma reserva encontrada." {...props} />;
+}
+
+function AppearanceCombobox({
+  id,
+  items,
+  empty,
   value,
   onValueChange,
   className,
   ...props
-}: {
-  id?: string;
-  categories: ComboboxCategory[];
-  /** The chosen Category's id, or empty. */
-  value: string;
-  onValueChange: (categoryId: string) => void;
-  className?: string;
-  "aria-invalid"?: boolean;
-  "aria-label"?: string;
-}) {
-  const selected = categories.find((c) => c.id === value) ?? null;
+}: PickerProps & { items: PickerItem[]; empty: string }) {
+  const selected = items.find((c) => c.id === value) ?? null;
   const Icon = selected ? CATEGORY_ICONS[selected.icon] : null;
   return (
     <Combobox
-      items={categories}
+      items={items}
       value={selected}
-      onValueChange={(category) => onValueChange(category?.id ?? "")}
-      itemToStringLabel={(c: ComboboxCategory) => c.name}
-      itemToStringValue={(c: ComboboxCategory) => c.id}
-      isItemEqualToValue={(a: ComboboxCategory, b: ComboboxCategory) => a.id === b.id}
-      filter={(c: ComboboxCategory, query) => fold(c.name).includes(fold(query.trim()))}
+      onValueChange={(item) => onValueChange(item?.id ?? "")}
+      itemToStringLabel={(c: PickerItem) => c.name}
+      itemToStringValue={(c: PickerItem) => c.id}
+      isItemEqualToValue={(a: PickerItem, b: PickerItem) => a.id === b.id}
+      filter={(c: PickerItem, query) => fold(c.name).includes(fold(query.trim()))}
       autoHighlight
     >
       <ComboboxInput
@@ -67,11 +88,11 @@ export function CategoryCombobox({
         )}
       </ComboboxInput>
       <ComboboxContent>
-        <ComboboxEmpty>Nenhuma categoria encontrada.</ComboboxEmpty>
+        <ComboboxEmpty>{empty}</ComboboxEmpty>
         <ComboboxList>
-          {(category: ComboboxCategory) => (
-            <ComboboxItem key={category.id} value={category}>
-              <CategoryChip category={category} archived={category.archived} />
+          {(item: PickerItem) => (
+            <ComboboxItem key={item.id} value={item}>
+              <AppearanceChip item={item} archived={item.archived} />
             </ComboboxItem>
           )}
         </ComboboxList>

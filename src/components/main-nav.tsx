@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, House, Tags } from "lucide-react";
+import { ArrowLeftRight, House, PiggyBank, Tags } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 const links = [
   { href: "/", label: "Início", icon: House },
   { href: "/transacoes", label: "Transações", icon: ArrowLeftRight },
+  { href: "/reservas", label: "Reservas", icon: PiggyBank },
   { href: "/categorias", label: "Categorias", icon: Tags },
 ] as const;
 

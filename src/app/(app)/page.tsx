@@ -2,17 +2,20 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { Suspense, useId } from "react";
 
+import { ReserveChip } from "@/components/category-chip";
 import { PeriodTotals } from "@/components/period-totals";
 import { SignedAmount } from "@/components/signed-amount";
 import { SpendingByCategory } from "@/components/spending-by-category";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { currentPeriod, formatPeriod, type Period, today } from "@/lib/dates/dates";
+import { sum } from "@/lib/money/money";
 import {
   getExpectedBalance,
   getOpeningBalance,
   type OpeningBalance,
 } from "@/lib/opening-balance/opening-balance";
+import { listReserves, type Reserve } from "@/lib/reserves/reserves";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { groupByDay } from "@/lib/transactions/display";
 import {
@@ -53,11 +56,12 @@ async function Summary() {
   if (!opening || expected === null) return <OpeningBalanceSetup today={today()} />;
 
   const period = currentPeriod();
-  const [totals, spending, transactions, partners] = await Promise.all([
+  const [totals, spending, transactions, partners, reserves] = await Promise.all([
     getTotals(db, period),
     getSpendingByCategory(db, period),
     listPeriod(db, period),
     listPartners(db),
+    listReserves(db),
   ]);
 
   return (
@@ -65,6 +69,7 @@ async function Summary() {
       <div className="flex flex-col gap-6">
         <ExpectedBalance amount={expected} opening={opening} />
         <PeriodSummary period={period} totals={totals} spending={spending} />
+        {reserves.active.length > 0 && <ReservesCard reserves={reserves.active} />}
       </div>
       <LatestTransactions transactions={transactions} partners={partners} />
     </div>
@@ -110,6 +115,36 @@ function PeriodSummary({
       <CardContent className="flex flex-col gap-5">
         <PeriodTotals totals={totals} />
         <SpendingByCategory rows={spending} variant="folded" />
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Each active Reserve with its balance, and their total. Shown once one exists. */
+function ReservesCard({ reserves }: { reserves: Reserve[] }) {
+  const id = useId();
+  return (
+    <Card role="region" aria-labelledby={id}>
+      <CardHeader className="flex flex-row items-center justify-between">
+        <CardTitle id={id}>Reservas</CardTitle>
+        <Link href="/reservas" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+          Ver em Reservas
+          <ArrowRight />
+        </Link>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-2">
+        <ul className="flex flex-col gap-2">
+          {reserves.map((reserve) => (
+            <li key={reserve.id} className="flex items-center justify-between gap-3">
+              <ReserveChip reserve={reserve} />
+              <SignedAmount amount={reserve.balance} kind="plain" className="text-sm" />
+            </li>
+          ))}
+        </ul>
+        <div className="flex items-center justify-between gap-3 border-t pt-2 text-sm font-medium">
+          <span>Total</span>
+          <SignedAmount amount={sum(reserves.map((r) => r.balance))} kind="plain" />
+        </div>
       </CardContent>
     </Card>
   );
