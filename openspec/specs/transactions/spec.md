@@ -51,11 +51,11 @@ An existing Expense SHALL keep its Category when that Category is archived, and 
 - **THEN** it is saved and stays in "Educação"
 
 ### Requirement: A refund is a negative Expense
-A Partner SHALL be able to record a refund as an Expense marked "Estorno", which stores its amount as negative in the chosen Category. Refunds SHALL be shown as negative amounts.
+A Partner SHALL be able to record a refund as an Expense marked "Estorno", which stores its amount as negative in the chosen Category. Totals SHALL count a refund as a negative Expense. Where a refund is listed as a Transaction, it SHALL be shown as money coming back: marked "Estorno", with a "+" and its amount without a minus sign.
 
 #### Scenario: Recording a refund
 - **WHEN** a Partner records an Expense of R$ 200,00 in "Lazer" with "Estorno" on
-- **THEN** it is saved as an Expense of -R$ 200,00 in "Lazer" and shown as a refund
+- **THEN** it is saved as an Expense of -R$ 200,00 in "Lazer", and listed as an "Estorno" of + R$ 200,00
 
 #### Scenario: Category total goes negative
 - **GIVEN** a Period with no other "Lazer" Expenses
@@ -103,10 +103,10 @@ Either Partner SHALL be able to edit any field of any Transaction, or delete it,
 - **THEN** the Transaction is unchanged
 
 ### Requirement: Quick-add
-The app SHALL offer a quick-add form that opens on the amount with a numeric keypad, defaults to Expense, today's date and the Period that date falls in, and defaults an Income's Earner to the signed-in Partner. Active Categories SHALL be offered most-used first.
+The app SHALL offer a quick-add form that opens on the amount with a numeric keypad, defaults to Expense, today's date and the Period that date falls in, and defaults an Income's Earner to the signed-in Partner. Active Categories SHALL be offered most-used first, each with its colour and icon.
 
 #### Scenario: Recording an Expense in few steps
-- **WHEN** a Partner opens quick-add, types `45,90`, picks "Mercado" and saves
+- **WHEN** a Partner opens quick-add, types `4590`, picks "Mercado" and saves
 - **THEN** an Expense of R$ 45,90 in "Mercado", dated today, is saved
 
 #### Scenario: Earner default
@@ -119,23 +119,28 @@ The app SHALL offer a quick-add form that opens on the amount with a numeric key
 - **THEN** "Mercado" is offered first
 
 ### Requirement: Undo after quick-add
-After saving, quick-add SHALL clear for another entry and confirm the save with a "Desfazer" action. Using "Desfazer" SHALL delete the Transaction just saved.
+After saving, quick-add SHALL clear the amount, description and Category for another entry, keep the date and the Income or Expense choice of the Transaction just saved, and confirm the save with a "Desfazer" action. Using "Desfazer" SHALL delete the Transaction just saved.
 
 #### Scenario: Undoing a save
 - **WHEN** a Partner saves a Transaction in quick-add and taps "Desfazer"
 - **THEN** the Transaction is removed and is not counted anywhere
 
 #### Scenario: Ready for the next one
-- **WHEN** a Partner saves a Transaction in quick-add
-- **THEN** the form is empty again, with the amount ready for typing
+- **WHEN** a Partner saves an Expense dated 03/03/2027 in quick-add
+- **THEN** the amount is empty and ready for typing, and the form is still on Expense dated 03/03/2027
 
 ### Requirement: Transactions are listed by Period
-The Transactions page SHALL show one Period at a time, opening on the Current Period. It SHALL list that Period's Transactions newest first, grouped by date, under the Period's Income, Expenses and Leftover. Partners SHALL be able to step to the previous and next browsable Period.
+The Transactions page SHALL show one Period at a time, opening on the Current Period. It SHALL list that Period's Transactions as a vertical timeline, newest date first, with each date shown once together with that day's Expenses total, under the Period's Income, Expenses and Leftover. Partners SHALL be able to step to the previous and next browsable Period.
 
 #### Scenario: Opening the page
 - **GIVEN** the Current Period is Março 2027
 - **WHEN** a Partner opens the Transactions page
-- **THEN** it shows Março 2027 with its totals and its Transactions newest first
+- **THEN** it shows Março 2027 with its totals and its Transactions on a timeline, newest date first
+
+#### Scenario: Day total
+- **GIVEN** on 03/03/2027 there are Expenses of R$ 40,00 and R$ 60,00, a refund of R$ 10,00 and an Income
+- **WHEN** a Partner views that day on the timeline
+- **THEN** the day shows R$ 90,00 of Expenses
 
 #### Scenario: Moved Transaction
 - **GIVEN** a salary dated 30/01/2027 was moved to Fevereiro 2027
@@ -143,7 +148,7 @@ The Transactions page SHALL show one Period at a time, opening on the Current Pe
 - **THEN** the salary is listed there, and not in Janeiro 2027
 
 ### Requirement: Filtering a Period's Transactions
-On the Transactions page, Partners SHALL be able to narrow the listed Transactions by Category, by Earner, and by text found in the description. The Period's totals SHALL stay those of the whole Period.
+On the Transactions page, Partners SHALL be able to narrow the listed Transactions by Category, by Partner ("Quem"), and by text found in the description. Filtering by a Partner SHALL list the Incomes they are the Earner of and the Expenses they or "Casal" are the Spender of. The Period's totals SHALL stay those of the whole Period.
 
 #### Scenario: Filtering by Category
 - **WHEN** a Partner filters Março 2027 by "Mercado"
@@ -154,12 +159,124 @@ On the Transactions page, Partners SHALL be able to narrow the listed Transactio
 - **THEN** that Expense is listed, ignoring case and accents
 
 #### Scenario: Filtering by Earner
-- **WHEN** a Partner filters by Earner Bruno
-- **THEN** only Bruno's Incomes are listed
+- **WHEN** a Partner filters by Bruno
+- **THEN** Bruno's Incomes are listed
+
+#### Scenario: Filtering by Partner
+- **GIVEN** a Period with Bruno's salary, an Expense with Spender Bruno, an Expense with Spender "Casal" and an Expense with Spender Ana
+- **WHEN** a Partner filters by Bruno
+- **THEN** the salary, Bruno's Expense and the "Casal" Expense are listed, and Ana's Expense is not
 
 ### Requirement: Transactions are reachable from the navigation
-The app's navigation SHALL include the Transactions page, and quick-add SHALL be reachable from every signed-in page.
+The app's navigation SHALL include the Transactions page, and a single "Adicionar" action SHALL be reachable from every signed-in page. On a phone it SHALL open quick-add. On a desktop layout it SHALL open the Transactions page with the entry row focused.
 
 #### Scenario: On a phone
 - **WHEN** a Partner opens any signed-in page on a phone
 - **THEN** the bottom bar links to "Transações", and quick-add can be opened from that page
+
+#### Scenario: On a desktop
+- **WHEN** a Partner chooses "Adicionar" in the sidebar on any signed-in page
+- **THEN** the Transactions page opens on the Current Period with the entry row's amount focused
+
+### Requirement: An Expense has a Spender
+Every Expense SHALL have a Spender: one of the two Partners, or the couple, shown as "Casal". The Spender SHALL NOT change any total. An Income SHALL NOT have a Spender.
+
+#### Scenario: Recording an Expense for one Partner
+- **WHEN** a Partner records an Expense of R$ 80,00 in "Lazer" with Spender Bruno
+- **THEN** it is saved as Bruno's Expense, and the Period's totals are the same as if the Spender were Ana
+
+#### Scenario: Recording a shared Expense
+- **WHEN** a Partner records the rent under "Moradia" with Spender "Casal"
+- **THEN** it is saved as the couple's Expense
+
+### Requirement: The Spender has a default
+When a Partner records an Expense, the Spender SHALL default to the Recorder for a Variable Category other than the Card bill Category, and to "Casal" for a Fixed Category or the Card bill Category. Picking another Category SHALL reapply the default until the Partner chooses a Spender themselves.
+
+#### Scenario: Variable Category
+- **WHEN** Ana records an Expense in "Mercado" without choosing a Spender
+- **THEN** its Spender is Ana
+
+#### Scenario: Fixed Category
+- **WHEN** Ana records an Expense in "Moradia" without choosing a Spender
+- **THEN** its Spender is "Casal"
+
+#### Scenario: Card bill
+- **WHEN** Ana records a Card bill under "Cartão de crédito" without choosing a Spender
+- **THEN** its Spender is "Casal"
+
+#### Scenario: A chosen Spender is kept
+- **GIVEN** Ana is recording an Expense in "Mercado" and has chosen Spender Bruno
+- **WHEN** she changes the Category to "Moradia"
+- **THEN** the Spender stays Bruno
+
+### Requirement: Expenses recorded before Spenders existed get one
+Every Expense recorded before Spenders existed SHALL get the Spender its default rule gives, using its Recorder and its current Category.
+
+#### Scenario: Existing Variable Expense
+- **GIVEN** Bruno recorded an Expense in "Farmácia" before Spenders existed
+- **WHEN** a Partner views it afterwards
+- **THEN** its Spender is Bruno
+
+#### Scenario: Existing Fixed Expense
+- **GIVEN** Bruno recorded an Expense in "Contas da casa" before Spenders existed
+- **WHEN** a Partner views it afterwards
+- **THEN** its Spender is "Casal"
+
+### Requirement: The Recorder is shown in a Transaction's details
+Every Transaction SHALL show its Recorder as "Lançado por <Partner>" in its details, both for an Income and for an Expense.
+
+#### Scenario: Income recorded by the other Partner
+- **GIVEN** Ana recorded Bruno's salary
+- **WHEN** a Partner opens that Income's details
+- **THEN** they read "Lançado por Ana", and its Earner is Bruno
+
+### Requirement: Desktop entry row
+On a desktop layout, the Transactions page SHALL have an entry row at the top of the list for recording a Transaction from the keyboard: amount, date, description, then Category and Spender for an Expense or Earner for an Income. Enter SHALL save it and leave a new entry row focused on the amount, keeping the date and kind of the one just saved.
+
+#### Scenario: Catching up on a week
+- **GIVEN** a Partner is on the Transactions page on a desktop
+- **WHEN** they type an Expense dated 03/03/2027, press Enter, then type only an amount and a Category and press Enter
+- **THEN** two Expenses dated 03/03/2027 are saved, and a new entry row is focused on the amount
+
+#### Scenario: Invalid row
+- **WHEN** a Partner presses Enter on an entry row with no Category for an Expense
+- **THEN** nothing is saved, the Category cell shows the error, and the typed values stay
+
+#### Scenario: Refund in the entry row
+- **WHEN** a Partner presses "−" in the amount cell and types `5200` for an Expense in "Lazer"
+- **THEN** it is saved as a refund of R$ 52,00 in "Lazer"
+
+### Requirement: Desktop editing in place
+On a desktop layout, a Partner SHALL be able to edit a listed Transaction in its row. Enter SHALL save the change, and Escape SHALL discard it. Edit and delete actions SHALL appear on the row when it is hovered or focused.
+
+#### Scenario: Correcting an amount
+- **WHEN** a Partner clicks an Expense of R$ 50,00 on a desktop, changes the amount to R$ 55,00 and presses Enter
+- **THEN** it is saved as R$ 55,00 and the row shows it
+
+#### Scenario: Discarding an edit
+- **WHEN** a Partner changes a row's description and presses Escape
+- **THEN** the row shows the original description and nothing is saved
+
+### Requirement: The description suggests a Category
+While a Partner types a description for an Expense, the app SHALL suggest past descriptions that match what was typed, ignoring case and accents. Choosing a suggestion SHALL fill in the description and the Category last used with it, if that Category is active. It SHALL NOT fill in the amount.
+
+#### Scenario: Familiar place
+- **GIVEN** an earlier Expense described "iFood" in "Alimentação fora"
+- **WHEN** a Partner types "ifo" and chooses the suggestion "iFood"
+- **THEN** the description is "iFood", the Category is "Alimentação fora", and the amount is unchanged
+
+#### Scenario: Last Category archived
+- **GIVEN** the last Expense described "Curso de inglês" is in the archived "Educação"
+- **WHEN** a Partner chooses the suggestion "Curso de inglês"
+- **THEN** the description is filled in and the Category is left for the Partner to pick
+
+### Requirement: Listed Transactions show whose they are
+Each listed Transaction SHALL show the avatar of its Earner (for an Income) or its Spender (for an Expense), with both Partners' avatars for "Casal", and the chip of its Category for an Expense.
+
+#### Scenario: Partner's Expense
+- **WHEN** a Partner views an Expense in "Mercado" whose Spender is Ana
+- **THEN** it shows Ana's avatar and the "Mercado" chip
+
+#### Scenario: Shared Expense
+- **WHEN** a Partner views an Expense whose Spender is "Casal"
+- **THEN** it shows both Partners' avatars
