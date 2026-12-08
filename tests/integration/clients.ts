@@ -31,3 +31,26 @@ export async function signedInClient(
   if (error) throw new Error(`sign-in as ${user} failed: ${error.message}`);
   return client;
 }
+
+/**
+ * Service-role client, which bypasses Row Level Security. For test setup and
+ * cleanup only, never to check behaviour.
+ */
+export function adminClient(): SupabaseClient {
+  return createClient(
+    env("NEXT_PUBLIC_SUPABASE_URL"),
+    env("SUPABASE_SECRET_KEY"),
+    { auth: { persistSession: false, autoRefreshToken: false } },
+  );
+}
+
+/** Categories created by tests are named "Teste …" and removed afterwards. */
+export const TEST_PREFIX = "Teste";
+
+export async function deleteTestCategories() {
+  const { error } = await adminClient()
+    .from("categories")
+    .delete()
+    .ilike("name", `${TEST_PREFIX}%`);
+  if (error) throw new Error(`cleanup failed: ${error.message}`);
+}
