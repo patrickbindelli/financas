@@ -103,10 +103,9 @@ begin
     raise exception 'transaction_before_opening_balance' using errcode = 'check_violation';
   end if;
 
-  -- The Period follows the date unless it is given, or, on an update, unless
-  -- it is changed together with the date.
-  if new.period is null
-    or (tg_op = 'UPDATE' and new.date <> old.date and new.period = old.period) then
+  -- A null Period follows the date. A Period that is given is kept, even on an
+  -- update that changes the date: only the client knows whether it was chosen.
+  if new.period is null then
     new.period := public.period_of(new.date);
   end if;
   if abs(
@@ -115,6 +114,10 @@ begin
        + extract(month from public.period_of(new.date)))
   ) > 1 then
     raise exception 'transaction_period_too_far' using errcode = 'check_violation';
+  end if;
+  -- Nothing can be filed before the Opening balance, which already counts it.
+  if new.period < public.period_of(opening_date) then
+    raise exception 'transaction_period_before_opening_balance' using errcode = 'check_violation';
   end if;
 
   -- Only active Categories for new Expenses or a change of Category. An
@@ -136,7 +139,8 @@ create trigger transactions_guard
   before insert or update on public.transactions
   for each row execute function public.transactions_guard();
 
--- The Opening balance date can't be in the future or after any Transaction.
+-- The Opening balance date can't be in the future, after any Transaction, or in
+-- a Period later than any Transaction's.
 create function public.opening_balance_guard()
 returns trigger
 language plpgsql
@@ -150,7 +154,10 @@ begin
     raise exception 'opening_balance_future_date' using errcode = 'check_violation';
   end if;
 
-  if exists (select 1 from public.transactions t where t.date < new.date) then
+  if exists (
+    select 1 from public.transactions t
+    where t.date < new.date or t.period < public.period_of(new.date)
+  ) then
     raise exception 'opening_balance_after_transactions' using errcode = 'check_violation';
   end if;
 

@@ -35,7 +35,10 @@ export type TransactionInput = {
   /** "Estorno": stores an Expense as negative. Ignored for an Income. */
   refund?: boolean;
   date: string;
-  /** Moves the Transaction to a Period next to its date's. Empty follows the date. */
+  /**
+   * Moves the Transaction to a Period next to its date's. Empty follows the
+   * date, also on an update that changes it.
+   */
   period?: string;
   description?: string;
   categoryId?: string;
@@ -43,7 +46,10 @@ export type TransactionInput = {
 };
 
 export type TransactionField = keyof TransactionInput;
-export type TransactionResult = { ok: true; id: string } | Failure<TransactionField>;
+/** On success, the id and the Period the database stored. */
+export type TransactionResult =
+  | { ok: true; id: string; period: Period }
+  | Failure<TransactionField>;
 
 export type Totals = { income: Centavos; expenses: Centavos; leftover: Centavos };
 
@@ -137,10 +143,13 @@ const REFUSALS: Record<string, Failure<TransactionField>> = {
   transaction_before_opening_balance: fail(messages.beforeOpeningBalance, "date"),
   opening_balance_missing: fail(messages.openingBalanceMissing),
   transaction_period_too_far: fail(messages.periodTooFar, "period"),
+  transaction_period_before_opening_balance: fail(messages.periodBeforeOpeningBalance, "period"),
   category_archived: fail(messages.categoryArchived, "categoryId"),
 };
 
 function failure(error: { code?: string; message?: string }) {
+  // No row matched: the other Partner deleted it in the meantime.
+  if (error.code === "PGRST116") return fail(messages.transactionGone);
   const known = error.message ? REFUSALS[error.message] : undefined;
   if (known) return known;
   console.error("Transaction change refused by the database", error);
@@ -156,10 +165,10 @@ export async function createTransaction(
   const { data, error } = await db
     .from("transactions")
     .insert(valid.row)
-    .select("id")
-    .single<{ id: string }>();
+    .select("id, period")
+    .single<{ id: string; period: Period }>();
   if (error) return failure(error);
-  return { ok: true, id: data.id };
+  return { ok: true, id: data.id, period: data.period };
 }
 
 /** Changes any field of a Transaction, whoever recorded it. Last save wins. */
@@ -174,10 +183,10 @@ export async function updateTransaction(
     .from("transactions")
     .update(valid.row)
     .eq("id", id)
-    .select("id")
-    .single<{ id: string }>();
+    .select("id, period")
+    .single<{ id: string; period: Period }>();
   if (error) return failure(error);
-  return { ok: true, id: data.id };
+  return { ok: true, id: data.id, period: data.period };
 }
 
 /** Removes a Transaction for good. */

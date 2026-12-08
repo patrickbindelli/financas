@@ -212,12 +212,12 @@ describe("the Period of a Transaction", () => {
     expect(error).not.toBeNull();
   });
 
-  it("follows a changed date", async () => {
+  it("follows a changed date when none is chosen", async () => {
     const { data } = await insert(income({ date }));
     const later = daysAgo(5);
     const { data: updated } = await partner
       .from("transactions")
-      .update({ date: later })
+      .update({ date: later, period: null })
       .eq("id", data!.id)
       .select("period")
       .single();
@@ -235,6 +235,28 @@ describe("the Period of a Transaction", () => {
       .select("period")
       .single();
     expect(updated?.period).toBe(moved);
+  });
+
+  it("keeps its old Period when that is chosen with the new date", async () => {
+    // A later date in the next Period: the old Period is one before its own.
+    const first = daysAgo(70);
+    const later = shiftPeriod(periodOf(first), 1).slice(0, 8) + "15";
+    const { data } = await insert(income({ date: first }));
+    const { data: updated, error } = await partner
+      .from("transactions")
+      .update({ date: later, period: data!.period })
+      .eq("id", data!.id)
+      .select("period")
+      .single();
+    expect(error).toBeNull();
+    expect(updated?.period).toBe(periodOf(first));
+  });
+
+  it("cannot be before the Opening balance's Period", async () => {
+    const { error } = await insert(
+      income({ date: OPENING_DATE, period: shiftPeriod(periodOf(OPENING_DATE), -1) }),
+    );
+    expect(error?.message).toMatch(/transaction_period_before_opening_balance/);
   });
 });
 
@@ -266,6 +288,17 @@ describe("the Opening balance", () => {
     const { error } = await partner
       .from("opening_balance")
       .update({ date: daysAgo(29) })
+      .eq("id", true);
+    expect(error?.message).toMatch(/opening_balance_after_transactions/);
+  });
+
+  it("rejects a date in a later Period than a moved Transaction", async () => {
+    await setOpeningBalance();
+    const date = daysAgo(40);
+    await insert(expense({ date, period: shiftPeriod(periodOf(date), -1) }));
+    const { error } = await partner
+      .from("opening_balance")
+      .update({ date })
       .eq("id", true);
     expect(error?.message).toMatch(/opening_balance_after_transactions/);
   });

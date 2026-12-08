@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useId, useRef, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import {
   formatPeriod,
   periodOf,
   shiftPeriod,
+  today,
 } from "@/lib/dates/dates";
 import { messages } from "@/lib/messages";
 import { formatTyped } from "@/lib/money/money";
@@ -44,15 +45,15 @@ type Failure = { error: string; field?: TransactionField };
 
 const isDate = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text);
 
-function initialValues(options: FormOptions, transaction?: Transaction) {
+function initialValues(options: FormOptions, transaction?: Transaction, day = options.today) {
   return {
     kind: transaction?.kind ?? ("expense" as TransactionKind),
     amount: transaction ? formatTyped(transaction.amount) : "",
     refund: transaction ? transaction.kind === "expense" && transaction.amount < 0 : false,
     categoryId: transaction?.category?.id ?? "",
     earnerId: transaction?.earner?.id ?? options.partnerId,
-    date: transaction?.date ?? options.today,
-    period: transaction?.period ?? periodOf(options.today),
+    date: transaction?.date ?? day,
+    period: transaction?.period ?? periodOf(day),
     description: transaction?.description ?? "",
   };
 }
@@ -79,6 +80,31 @@ export function TransactionForm({
   const [failure, setFailure] = useState<Failure | null>(null);
   const [pending, startTransition] = useTransition();
 
+  // Today, kept current: the installed app can stay open past midnight. When
+  // the day turns, a new Transaction still dated the old today moves with it.
+  const [day, setDay] = useState(options.today);
+  const dayRef = useRef(options.today);
+  const syncDay = () => {
+    const now = today();
+    const was = dayRef.current;
+    if (now === was) return now;
+    dayRef.current = now;
+    setDay(now);
+    if (!transaction) {
+      setValues((v) => (v.date === was ? { ...v, date: now, period: periodOf(now) } : v));
+    }
+    return now;
+  };
+  useEffect(() => {
+    const onVisible = () => document.visibilityState === "visible" && syncDay();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", syncDay);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", syncDay);
+    };
+  });
+
   const set = <K extends keyof typeof values>(key: K, value: (typeof values)[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
 
@@ -92,8 +118,12 @@ export function TransactionForm({
     categories.push(current);
   }
 
-  const basePeriod = isDate(values.date) ? periodOf(values.date) : periodOf(options.today);
-  const periods = [-1, 0, 1].map((by) => shiftPeriod(basePeriod, by));
+  const basePeriod = isDate(values.date) ? periodOf(values.date) : periodOf(day);
+  // Nothing is filed before the Opening balance's Period: it already counts it.
+  const firstPeriod = periodOf(options.openingDate);
+  const periods = [-1, 0, 1]
+    .map((by) => shiftPeriod(basePeriod, by))
+    .filter((period) => period >= firstPeriod);
 
   const save = (event: React.FormEvent) => {
     event.preventDefault();
@@ -126,14 +156,14 @@ export function TransactionForm({
       if (transaction) {
         toast.success("Transação salva");
       } else {
-        setValues(initialValues(options));
+        setValues(initialValues(options, undefined, syncDay()));
         amountRef.current?.focus();
         const saved = result.id;
         toast.success("Transação salva", {
           action: { label: "Desfazer", onClick: () => undo(saved) },
         });
       }
-      onSaved?.(result.id, input.period ?? values.period);
+      onSaved?.(result.id, result.period);
     });
   };
 
@@ -254,7 +284,7 @@ export function TransactionForm({
               type="date"
               className="h-10"
               min={options.openingDate}
-              max={options.today}
+              max={day}
               value={values.date}
               onChange={(e) => changeDate(e.target.value)}
               aria-invalid={invalid("date")}
