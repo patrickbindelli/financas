@@ -17,10 +17,10 @@
 
 ## 3. Partners and access rules in the database
 
-- [ ] 3.1 Write the migration for the `partners` table (user id → display name), enable RLS on it, and create an `is_partner()` helper that checks `auth.uid()`. Verify that `pnpm supabase db reset` applies it cleanly
-- [ ] 3.2 Make `supabase/seed.sql` create two local test Partners (auth users plus `partners` rows) and one authenticated non-Partner user for tests. Verify that both Partners can sign in through the local Auth API
-- [ ] 3.3 Write integration tests for access at the source: an anonymous request and a non-Partner session read nothing and change nothing, and a Partner session can read `partners`. Verify that `pnpm test:integration` passes
-- [ ] 3.4 Write an integration test showing that a direct sign-up call to the local Auth API is rejected. Verify that `pnpm test:integration` passes
+- [x] 3.1 Write the migration for the `partners` table (user id → display name), enable RLS on it, and create an `is_partner()` helper that checks `auth.uid()`. Verify that `pnpm supabase db reset` applies it cleanly
+- [x] 3.2 Make `supabase/seed.sql` create two local test Partners (auth users plus `partners` rows) and one authenticated non-Partner user for tests. Verify that both Partners can sign in through the local Auth API
+- [x] 3.3 Write integration tests for access at the source: an anonymous request and a non-Partner session read nothing and change nothing, and a Partner session can read `partners`. Verify that `pnpm test:integration` passes
+- [x] 3.4 Write an integration test showing that a direct sign-up call to the local Auth API is rejected. Verify that `pnpm test:integration` passes
 
 ## 4. Sign-in, sessions and recovery
 
