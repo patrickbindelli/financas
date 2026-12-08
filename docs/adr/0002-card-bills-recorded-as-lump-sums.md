@@ -1,0 +1,3 @@
+# Card bills are recorded as one lump sum, not per purchase
+
+Credit card spending is recorded as a single Card bill Expense in the Period it is paid. The individual card purchases are not recorded. This matches how the couple plans: last month's card bill is a known outflow in this month's Plan, and it keeps data entry minimal. We accept the cost: spending done on the card has no Category breakdown, so "where did the money go" charts only show it as "Credit card". Recording card purchases and their installments was considered and rejected for v1. Adding it later would change how the card line is counted, which is why this is recorded here.

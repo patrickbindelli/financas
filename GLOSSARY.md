@@ -1,0 +1,110 @@
+# Financas
+
+A shared personal-finance ledger for a couple who pool all income in one account, set money aside in Reserves, and split what's left as personal Allowances.
+
+## Money movements
+
+**Transaction**:
+A single money movement recorded individually, with its date, amount in BRL, description, and the Period it counts toward.
+_Avoid_: Entry, record, lançamento
+
+**Income**:
+A Transaction bringing money into the shared pool, attributed to an Earner.
+_Avoid_: Revenue, receita, salary (a salary is one kind of Income)
+
+**Earner**:
+The partner whose work produced an Income.
+_Avoid_: Owner, user
+
+**Expense**:
+A Transaction paying money out of the shared pool for something consumed. Moving money into a Reserve is not an Expense.
+_Avoid_: Cost, spending, despesa, gasto
+
+**Card bill**:
+The total of a credit card's monthly statement, recorded as one Expense in the Period it is paid, under a Variable Category of its own. Individual card purchases are not recorded.
+_Avoid_: Fatura, statement, card purchase
+
+## Classification
+
+**Category**:
+A named bucket every Expense belongs to, such as Housing or Groceries.
+_Avoid_: Tag, label, type
+
+**Kind**:
+Whether a Category is Fixed (recurring bills of predictable amount) or Variable (day-to-day spending).
+_Avoid_: Type, nature
+
+## Reserves
+
+**Reserve**:
+A named pot of money set aside from the shared pool, with its own balance: the caixinha, the emergency reserve, investments.
+_Avoid_: Bucket, savings, account, caixinha (that's one Reserve, not the concept)
+
+**Contribution**:
+Money moved from the shared pool into a Reserve.
+_Avoid_: Deposit, saving, aporte
+
+**Withdrawal**:
+Money moved from a Reserve back into the shared pool.
+_Avoid_: Redemption, resgate
+
+**Balance adjustment**:
+A manual correction to a Reserve's balance for yields or losses, so it matches reality. It is not a money movement in the shared pool.
+_Avoid_: Yield entry, rendimento
+
+## The shared account
+
+**Opening balance**:
+What the shared account held when the couple started using the app.
+
+**Expected balance**:
+What the shared account should hold now, according to the Opening balance and every Transaction since. It is compared with the bank to catch missing Transactions.
+_Avoid_: Current balance, saldo
+
+## Periods and planning
+
+**Period**:
+The span of time that one month's money covers, named after the month it funds. It starts on the last day of the previous calendar month, so the salary paid at the end of January opens the February Period.
+_Avoid_: Month, cycle, competência
+
+**Closing**:
+Ending a Period by recording its Allowance payouts, after which its Transactions no longer change. A Transaction discovered late counts toward the open Period instead.
+_Avoid_: Locking, fechamento
+
+**Plan**:
+What the couple expects for one Period: Planned incomes, Planned bills, Budgets, and Planned contributions.
+_Avoid_: Forecast, orçamento
+
+**Planned income**:
+An Income expected in a Period, such as a salary, that becomes a Transaction once received.
+
+**Planned bill**:
+A specific Expense expected in a Period, such as rent or a Card bill, that becomes a Transaction once paid.
+_Avoid_: Scheduled payment, conta a pagar
+
+**Budget**:
+The amount planned for one Variable Category within a Period.
+_Avoid_: Limit, cap, envelope
+
+**Planned contribution**:
+The amount a Plan intends to move into a given Reserve during a Period.
+
+## The leftover
+
+**Leftover**:
+A Period's Income minus its Expenses minus its net Contributions (Contributions less Withdrawals).
+_Avoid_: Balance, surplus, sobra, profit
+
+**Projected leftover**:
+The Leftover a Period would end with if the rest of its Plan happens as expected.
+
+**Shortfall**:
+A negative Leftover.
+_Avoid_: Deficit, overdraft
+
+**Allowance**:
+One partner's half of a Period's Leftover, theirs to spend outside the app.
+_Avoid_: Mesada, pocket money, personal budget
+
+**Allowance payout**:
+The Transaction moving one partner's Allowance out of the shared account at the end of a Period.
