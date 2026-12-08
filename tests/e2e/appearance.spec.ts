@@ -30,9 +30,9 @@ test.describe("on a device that prefers dark", () => {
     await page.goto("/entrar");
 
     await expect(html(page)).toHaveClass(dark);
+    // Opening the menu needs hydrated handlers, so hydration warnings, if
+    // any, have been logged by the time this returns.
     await expectChecked(page, "Sistema");
-    // Hydration warnings arrive once React has hydrated the page.
-    await page.waitForLoadState("networkidle");
     expect(errors).toEqual([]);
   });
 });
