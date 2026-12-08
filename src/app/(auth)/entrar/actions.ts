@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 
+import { signInFailure } from "@/lib/auth/sign-in-failure";
 import { messages } from "@/lib/messages";
 import { safeNext } from "@/lib/safe-next";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -20,8 +21,9 @@ export async function signIn(
 
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
-  // Same message whatever went wrong, so it never reveals which emails exist.
-  if (error) return { error: messages.signInFailed };
+  // Credential errors share one message, so the form never reveals which
+  // emails exist; failures the Partner didn't cause are reported as such.
+  if (error) return { error: signInFailure(error) };
 
   redirect(next);
 }

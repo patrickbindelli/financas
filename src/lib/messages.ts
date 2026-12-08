@@ -4,6 +4,7 @@
  */
 export const messages = {
   signInFailed: "E-mail ou senha incorretos",
+  signInRateLimited: "Muitas tentativas. Aguarde alguns minutos e tente novamente.",
   passwordResetSent:
     "Se existir uma conta com esse e-mail, enviamos um link para redefinir a senha.",
   passwordTooShort: "A senha precisa ter pelo menos 8 caracteres.",
