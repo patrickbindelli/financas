@@ -44,7 +44,6 @@
     "supabase": "^3.5.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
-    "vite-tsconfig-paths": "^6.1.1",
     "vitest": "^5.1.2"
   },
   "packageManager": "pnpm@12.11.2"
