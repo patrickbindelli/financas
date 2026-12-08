@@ -15,7 +15,7 @@ pnpm supabase start          # local Postgres, Auth and Mailpit in Docker (first
 
 ```bash
 docker compose up app          # http://localhost:3000, reloads when you edit files
-docker compose run --rm test   # lint, typecheck, unit, integration and e2e tests
+docker compose run --rm test   # lint, typecheck, unit, integration, build and e2e
 ```
 
 No `.env.local` is needed: compose reads `.env.compose`, which holds the Supabase CLI's fixed local keys. Both services use the host network (Linux, or Docker Desktop with host networking turned on), so they reach Supabase at `127.0.0.1:54321` as the host does. Dependencies and Next's cache live in Docker volumes. After changing dependencies, the containers run `pnpm install` on start. The image holds Playwright's Chromium, so run `docker compose build` after upgrading `@playwright/test`, or the e2e tests won't find a matching browser. If something gets stuck, run `docker compose down -v`, which clears the volumes.
@@ -52,7 +52,7 @@ Local emails (password recovery) never leave your machine. Read them in Mailpit 
 
 ### Checks
 
-`pnpm install` turns on a pre-commit hook (`.githooks/pre-commit`) that runs lint, typecheck and the unit tests. The rest need Supabase running, so run them yourself before merging, either all at once except the build with `docker compose run --rm test` or `pnpm test:all`, or one at a time:
+`pnpm install` turns on a pre-commit hook (`.githooks/pre-commit`) that runs lint, typecheck and the unit tests. The rest need Supabase running. CI runs them all on every PR (see below), and you can run them yourself, either all at once with `docker compose run --rm test` or `pnpm test:all`, or one at a time:
 
 ```bash
 pnpm lint
@@ -64,6 +64,15 @@ pnpm test:e2e           # browser tests (desktop and mobile), starts its own dev
 ```
 
 Integration and end-to-end tests need the local Supabase stack running. Tests clean up the Categories they create (named "Teste …").
+
+### CI
+
+`.github/workflows/ci.yml` runs on every PR into `main` and every push to `main`. It starts Supabase from the CLI (without the services the app doesn't use), builds the compose image with its layers cached, and runs `docker compose run --rm test`, so it runs the same checks as a local run. It needs no secrets: it uses `.env.compose`. When it fails, Playwright's traces are attached to the run as the `playwright-traces` artifact.
+
+Only a person can do these steps, once:
+
+1. Push the workflow to `main` and let it run once, so GitHub knows the check.
+2. In the repository's Settings → Rules (or Branches → branch protection) for `main`: require a pull request before merging, and require the **Checks** status check to pass. From then on, every change to `main` goes through a PR.
 
 ## Production
 
