@@ -40,6 +40,6 @@ rules:
 operations:
   apply:
     guidance:
-      - Drive each task test-first with the /tdd skill (red, green, refactor, one slice at a time).
-      - Tick the task in tasks.md only once its tests pass.
+      - Test as CLAUDE.md › Testing says: /tdd only at the test seams design.md lists.
+      - Tick the task in tasks.md once its completion check passes.
       - When all tasks are done, run /code-review against the branch point before archiving.
