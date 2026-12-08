@@ -1,6 +1,6 @@
 # Sign-in reports a Supabase outage as a wrong password
 
-Status: ready-for-agent
+Status: resolved
 Category: bug
 
 ## What happens
@@ -66,3 +66,5 @@ The `signIn` Server Action returns `messages.signInFailed` for every error from 
 - The password-reset flows (request and set new password). They have their own error handling.
 - Changing Supabase's rate limits or GoTrue config.
 - Any retry or backoff in the client.
+
+**2026-12-08, implementation.** Fixed in the OpenSpec change `report-sign-in-failures-accurately` (archived under `openspec/changes/archive/`). `signInFailure` in `src/lib/auth/sign-in-failure.ts` picks the message. A 429 gets "Muitas tentativas. Aguarde alguns minutos e tente novamente." Other 4xx get "E-mail ou senha incorretos", except 401 and 403, which come from the API key or JWT layer. Those and everything else are logged and get `messages.unexpected`. Checked by hand with local Supabase stopped: the form showed "Algo deu errado. Tente novamente." and the app log had `AuthRetryableFetchError: fetch failed`.

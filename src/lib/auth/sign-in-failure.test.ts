@@ -5,8 +5,6 @@ import {
 } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { messages } from "@/lib/messages";
-
 import { signInFailure } from "./sign-in-failure";
 
 afterEach(() => {
@@ -30,7 +28,7 @@ describe("signInFailure", () => {
     const log = silencedConsoleError();
     const error = new AuthApiError("Email not confirmed", 400, "email_not_confirmed");
 
-    expect(signInFailure(error)).toBe(messages.signInFailed);
+    expect(signInFailure(error)).toBe("E-mail ou senha incorretos");
     expect(log).not.toHaveBeenCalled();
   });
 
@@ -52,6 +50,9 @@ describe("signInFailure", () => {
     ["the auth server is unreachable", new AuthRetryableFetchError("fetch failed", 0)],
     ["the auth server answers 503", new AuthRetryableFetchError("Service Unavailable", 503)],
     ["the response isn't JSON", new AuthUnknownError("Unexpected token <", new SyntaxError())],
+    // 401 and 403 come from the API key or JWT layer, never from the account.
+    ["the API key is rejected (401)", new AuthApiError("Invalid API key", 401, undefined)],
+    ["the request is forbidden (403)", new AuthApiError("Forbidden", 403, undefined)],
     ["something else throws", new Error("boom")],
   ])("logs and reports an unexpected failure when %s", (_situation, error) => {
     const log = silencedConsoleError();

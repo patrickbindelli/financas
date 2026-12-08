@@ -55,3 +55,5 @@ Only the pre-commit hook runs checks automatically (lint, typecheck, unit tests)
 - Deploys and Vercel configuration. Production stays as the setup docs describe.
 - Moving Supabase into compose (rejected in ADR 0003).
 - Changing what the pre-commit hook runs.
+
+**2026-12-08, found while building the sign-in fix.** `docker compose run --rm test` fails at the e2e step whenever the `app` service is running. Both share the `next_cache` volume at `/app/.next`, and Next 16 refuses to start Playwright's `next dev --port 3100` there ("Another next dev server is already running"). The workaround is `docker compose stop app` before the run. CI doesn't run `app`, so it's unaffected, but the same clash matters for the `pnpm build` step this issue adds. Either give `test` its own `.next` volume or document the workaround in the setup docs' Checks section.
