@@ -1,0 +1,70 @@
+# Setup
+
+## Local development
+
+You need Node 24, pnpm, and Docker, and your user must be able to run `docker` without sudo (be in the `docker` group, then log out and back in).
+
+```bash
+pnpm install
+pnpm supabase start          # local Postgres, Auth and Mailpit in Docker (first run pulls images)
+cp .env.example .env.local   # then fill in the values below
+pnpm dev                     # http://localhost:3000
+```
+
+Fill `.env.local` from `pnpm supabase status`:
+
+| Variable | Value from `supabase status` |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | `API_URL` |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `PUBLISHABLE_KEY` |
+| `SUPABASE_SECRET_KEY` | `SECRET_KEY` (tests only) |
+| `MAILPIT_URL` | `MAILPIT_URL` (tests only) |
+
+`pnpm supabase db reset` rebuilds the database from `supabase/migrations/` and loads `supabase/seed.sql`, which creates these local users (password `senha-de-teste`):
+
+- `ana@financas.test`: Partner
+- `bruno@financas.test`: Partner
+- `estranho@financas.test`: has an account but isn't a Partner, to prove that an account alone is not enough
+
+Local emails (password recovery) never leave your machine. Read them in Mailpit at http://127.0.0.1:54324.
+
+### Checks
+
+```bash
+pnpm lint
+pnpm typecheck
+pnpm build
+pnpm test:unit          # money and dates modules
+pnpm test:integration   # database rules and the Category module, against local Supabase
+pnpm test:e2e           # browser tests (desktop and mobile), starts its own dev server on :3100
+```
+
+Integration and end-to-end tests need the local Supabase stack running. Tests clean up the Categories they create (named "Teste …").
+
+## Production
+
+Do this once. Only a person can do it, because it involves creating accounts and copying keys between dashboards.
+
+1. **Supabase project**: create a project at https://supabase.com/dashboard (free tier, region São Paulo `sa-east-1`).
+   - Authentication → Sign In / Providers: turn **off** "Allow new users to sign up". Keep the Email provider on.
+   - Authentication → Emails → "Reset password": set the subject to `Redefinir sua senha do Finanças` and the body to the contents of `supabase/templates/recovery.html`. The link must stay `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery`.
+   - Authentication → URL Configuration: set Site URL to the Vercel URL, and add `https://<your-vercel-domain>/**` to Redirect URLs.
+2. **Database**: link the project and apply the migrations (this also creates the default Categories):
+   ```bash
+   pnpm supabase login
+   pnpm supabase link --project-ref <project-ref>
+   pnpm supabase db push
+   ```
+   Never run `seed.sql` in production.
+3. **The two Partners**: in Authentication → Users, use "Add user" → "Create new user" for each of you (email and password, auto-confirm). Then in the SQL editor:
+   ```sql
+   insert into public.partners (user_id, display_name)
+   select id, '<Name>' from auth.users where email = '<email>';
+   ```
+   Run it once per Partner.
+4. **Vercel**: import the repository, then set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (from the Supabase project's API settings) for Production, and deploy. Never set `SUPABASE_SECRET_KEY` in Vercel.
+5. **Check**: open the Vercel URL, sign in as each Partner, and open Categorias.
+
+Supabase pauses free projects after about a week without use. If that happens, restore the project from the dashboard; no data is lost.
+
+To roll back, redeploy the previous build from the Vercel dashboard.
