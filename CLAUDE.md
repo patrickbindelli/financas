@@ -8,6 +8,10 @@ Spec-driven with OpenSpec plus Matt Pocock's engineering skills. Read `docs/agen
 - In-flight changes: `openspec/changes/`
 - Domain language: `GLOSSARY.md`. Decisions: `docs/adr/`. Both are created lazily.
 
+## Next.js version
+
+This app runs Next.js 16, which has breaking changes from older versions (for example, `middleware.ts` is now `proxy.ts`). Before writing Next.js code, read the relevant guide in `node_modules/next/dist/docs/` (index: `node_modules/next/dist/docs/llms.txt`) and heed deprecation notices.
+
 ## Agent skills
 
 ### Issue tracker

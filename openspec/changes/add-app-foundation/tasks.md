@@ -2,12 +2,12 @@
 
 ## 1. Tooling and scaffold
 
-- [ ] 1.1 Install Docker (a step only you can do, on your machine). Verify that `docker run --rm hello-world` succeeds without sudo
-- [ ] 1.2 Scaffold a Next.js App Router app with TypeScript (strict), Tailwind and ESLint at the repo root using pnpm. Verify that `pnpm build` and `pnpm lint` pass
-- [ ] 1.3 Initialise shadcn/ui and add the base components needed (button, input, label, form, card, table, dialog, select, dropdown-menu, sonner). Verify that `pnpm build` passes
-- [ ] 1.4 Add Vitest with separate `unit` and `integration` projects, plus Playwright. Verify that `pnpm test:unit`, `pnpm test:integration` and `pnpm test:e2e` each run (with zero tests) and exit successfully
-- [ ] 1.5 Add the Supabase CLI as a dev dependency and run `supabase init`. Set `enable_signup = false` in `supabase/config.toml`. Verify that `pnpm supabase start` brings up the local stack and `pnpm supabase status` prints its URLs
-- [ ] 1.6 Add `@supabase/supabase-js`, `@supabase/ssr` and zod, plus `.env.example` with the Supabase URL and anon key variables. Verify that the app reads them from `.env.local` and `pnpm build` passes
+- [x] 1.1 Install Docker (a step only you can do, on your machine). Verify that `docker run --rm hello-world` succeeds without sudo
+- [x] 1.2 Scaffold a Next.js App Router app with TypeScript (strict), Tailwind and ESLint at the repo root using pnpm. Verify that `pnpm build` and `pnpm lint` pass
+- [x] 1.3 Initialise shadcn/ui and add the base components needed (button, input, label, form, card, table, dialog, select, dropdown-menu, sonner). Verify that `pnpm build` passes
+- [x] 1.4 Add Vitest with separate `unit` and `integration` projects, plus Playwright. Verify that `pnpm test:unit`, `pnpm test:integration` and `pnpm test:e2e` each run (with zero tests) and exit successfully
+- [x] 1.5 Add the Supabase CLI as a dev dependency and run `supabase init`. Set `enable_signup = false` in `supabase/config.toml`. Verify that `pnpm supabase start` brings up the local stack and `pnpm supabase status` prints its URLs
+- [x] 1.6 Add `@supabase/supabase-js`, `@supabase/ssr` and zod, plus `.env.example` with the Supabase URL and anon key variables. Verify that the app reads them from `.env.local` and `pnpm build` passes
 
 ## 2. Localization modules
 
