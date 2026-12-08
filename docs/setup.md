@@ -20,6 +20,8 @@ Fill `.env.local` from `pnpm supabase status`:
 | `SUPABASE_SECRET_KEY` | `SECRET_KEY` (tests only) |
 | `MAILPIT_URL` | `MAILPIT_URL` (tests only) |
 
+Also set `SITE_URL=http://localhost:3000`. Password-reset emails link to this address, so open the app there (not `127.0.0.1`) when testing a reset.
+
 `pnpm supabase db reset` rebuilds the database from `supabase/migrations/` and loads `supabase/seed.sql`, which creates these local users (password `senha-de-teste`):
 
 - `ana@financas.test`: Partner
@@ -62,7 +64,7 @@ Do this once. Only a person can do it, because it involves creating accounts and
    select id, '<Name>' from auth.users where email = '<email>';
    ```
    Run it once per Partner.
-4. **Vercel**: import the repository, then set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (from the Supabase project's API settings) for Production, and deploy. Never set `SUPABASE_SECRET_KEY` in Vercel.
+4. **Vercel**: import the repository, then set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (from the Supabase project's API settings) and `SITE_URL` (the production URL, e.g. `https://<your-vercel-domain>`) for Production, and deploy. Never set `SUPABASE_SECRET_KEY` in Vercel.
 5. **Check**: open the Vercel URL, sign in as each Partner, and open Categorias.
 
 Supabase pauses free projects after about a week without use. If that happens, restore the project from the dashboard; no data is lost.

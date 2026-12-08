@@ -54,6 +54,28 @@ test.describe("password recovery", () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
+  test("the emailed link works even when the reset was asked from another host name", async ({
+    page,
+    baseURL,
+  }) => {
+    // 127.0.0.1 isn't on Supabase's redirect allow-list, unlike localhost.
+    const otherHost = baseURL!.replace("localhost", "127.0.0.1");
+    await deleteMessagesTo(users.partnerA.email);
+    await page.goto(`${otherHost}/recuperar-senha`);
+    await page.getByLabel("E-mail").fill(users.partnerA.email);
+    await page.getByRole("button", { name: "Enviar link" }).click();
+    await expect(page.getByText(NEUTRAL)).toBeVisible();
+
+    const html = await latestMessageTo(users.partnerA.email);
+    const link = /href="([^"]+)"/.exec(html)?.[1]?.replaceAll("&amp;", "&");
+
+    const mailApp = await page.context().browser()!.newContext();
+    const mailPage = await mailApp.newPage();
+    await mailPage.goto(link!);
+    await expect(mailPage).toHaveURL(/\/redefinir-senha$/);
+    await mailApp.close();
+  });
+
   test("an unknown email gets the same confirmation and no email is sent", async ({
     page,
   }) => {
