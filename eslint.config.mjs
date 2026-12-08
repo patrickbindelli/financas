@@ -16,6 +16,13 @@ const eslintConfig = defineConfig([
             "CallExpression[callee.property.name='get'][arguments.0.value=/^(origin|host|x-forwarded-host)$/i]",
           message: "Build the app's own URLs with siteUrl() from @/lib/site-url, not from request headers.",
         },
+        {
+          // Base UI defaults these to closeOnClick={false}. An open menu is
+          // modal on phones and blocks taps on the rest of the page.
+          selector:
+            "JSXOpeningElement[name.name=/^DropdownMenu(Radio|Checkbox)Item$/]:not(:has(JSXAttribute[name.name='closeOnClick']))",
+          message: "Set closeOnClick explicitly: Base UI keeps the menu open after a choice by default.",
+        },
       ],
     },
   },
