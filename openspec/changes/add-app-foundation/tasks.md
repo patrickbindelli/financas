@@ -32,7 +32,7 @@
 
 ## 5. App shell
 
-- [ ] 5.1 Build the responsive layout: a sidebar on desktop and a bottom navigation bar on mobile, with links to "Início" (placeholder) and "Categorias" and the "Sair" action. Verify with Playwright at a desktop size and a mobile size that the navigation is visible and works
+- [x] 5.1 Build the responsive layout: a sidebar on desktop and a bottom navigation bar on mobile, with links to "Início" (placeholder) and "Categorias" and the "Sair" action. Verify with Playwright at a desktop size and a mobile size that the navigation is visible and works
 
 ## 6. Categories
 
