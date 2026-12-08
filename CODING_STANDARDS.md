@@ -12,4 +12,4 @@ This covers error and validation messages too: give every zod check that can fai
 
 ## Redirects stay inside the app
 
-A redirect target that comes from the request (a query parameter, a form field) goes through `safeNext` from `src/lib/safe-next.ts`. Links to the app itself, such as the ones in emails, are built with `siteUrl()`.
+A redirect target that comes from the request (a query parameter, a form field) goes through `safeNext` from `src/lib/safe-next.ts`. Links to the app itself, such as the ones in emails, are built with `siteUrl()`. The lint rule against reading `origin`/`host` headers is only a safety net: it misses `referer`, `request.nextUrl.origin` and `new URL(path, request.url)`, so check for those by eye.

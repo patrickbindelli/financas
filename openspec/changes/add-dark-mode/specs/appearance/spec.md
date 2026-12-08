@@ -32,8 +32,8 @@ A control labelled "Tema" SHALL offer three options: "Claro" (always light), "Es
 - **WHEN** they choose "Sistema"
 - **THEN** the page shows light colours
 
-### Requirement: Theme control is reachable on every page
-The "Tema" control SHALL be available on every page, signed in or not, on both phone and desktop layouts.
+### Requirement: Theme control is reachable on every app page
+The "Tema" control SHALL be available on every signed-in page and every signed-out page (sign-in and password recovery), on both phone and desktop layouts. The page shown for an address that doesn't exist is not required to offer it.
 
 #### Scenario: Signed-in page on a phone
 - **WHEN** a signed-in Partner views any page on a phone
