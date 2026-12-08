@@ -25,3 +25,12 @@ The five default roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-
 ### Domain docs
 
 Single-context: one root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain.md`.
+
+## Testing
+- TDD only at seams listed in the change's design.md.
+  If none are listed, don't use the tdd skill.
+- No new tests for UI, config, wiring or simple CRUD unless I ask.
+- While working: typecheck + the relevant test file only.
+- Full suite once, at the end.
+- If a test fails twice for setup or environment reasons,
+  stop and tell me.
