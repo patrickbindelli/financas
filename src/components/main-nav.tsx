@@ -1,6 +1,6 @@
 "use client";
 
-import { House, Tags } from "lucide-react";
+import { ArrowLeftRight, House, Tags } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
@@ -9,14 +9,16 @@ import { cn } from "@/lib/utils";
 
 const links = [
   { href: "/", label: "Início", icon: House },
+  { href: "/transacoes", label: "Transações", icon: ArrowLeftRight },
   { href: "/categorias", label: "Categorias", icon: Tags },
 ] as const;
 
 /**
  * The one main navigation: a bottom bar on phones, a sidebar on desktop.
- * `footer` is shown at the bottom of the sidebar only.
+ * `action` sits under the title on desktop and in the middle of the bottom
+ * bar on phones. `footer` is shown at the bottom of the sidebar only.
  */
-export function MainNav({ footer }: { footer?: ReactNode }) {
+export function MainNav({ action, footer }: { action?: ReactNode; footer?: ReactNode }) {
   return (
     <nav
       aria-label="Principal"
@@ -25,11 +27,14 @@ export function MainNav({ footer }: { footer?: ReactNode }) {
       <span className="hidden px-2 pb-4 pt-2 text-lg font-semibold md:block">
         Finanças
       </span>
-      {links.map((link) => (
+      {action && <div className="order-2 flex flex-1 md:order-none md:mb-3 md:block md:flex-none">{action}</div>}
+      {links.map((link, index) => (
         // The current path is request data: the shell shows the link unmarked
         // until it is known.
         <Suspense key={link.href} fallback={<NavLink {...link} active={false} />}>
-          <CurrentNavLink {...link} />
+          <div className={cn("flex flex-1 md:block md:flex-none", index < 2 ? "order-1" : "order-3", "md:order-none")}>
+            <CurrentNavLink {...link} />
+          </div>
         </Suspense>
       ))}
       {footer && <div className="hidden md:mt-auto md:block">{footer}</div>}

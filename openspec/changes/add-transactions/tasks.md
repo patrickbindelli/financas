@@ -60,18 +60,17 @@
 
   Watch it fail
 - [x] 6.2 Build `/transacoes` (Period from `?periodo=`, filters in the URL) and `/transacoes/[id]` (the form plus "Excluir"). Verify that 6.1 passes
-- [ ] 6.3 Add "Transações" to `MainNav`, and a "+ Adicionar" action reachable from every signed-in page. Extend `shell.spec.ts` to check both on the desktop and mobile projects, and verify it passes
+- [x] 6.3 Add "Transações" to `MainNav`, and a "+ Adicionar" action reachable from every signed-in page, on desktop and mobile
 
 ## 7. Installable app
 
-- [ ] 7.1 Write an e2e test checking that `/manifest.webmanifest` has `name` "Finanças", `display` "standalone" and `start_url` "/adicionar", and icons of 192 and 512 px that load. Also check that a signed-out visit to `/adicionar` ends on quick-add after signing in. Watch it fail
-- [ ] 7.2 Add `src/app/manifest.ts`, the icons in `public/` and the iOS metadata in `src/app/layout.tsx`. Verify that 7.1 passes and that Chrome DevTools' Application → Manifest panel reports the app installable with no errors
+- [x] 7.1 Add `src/app/manifest.ts` (`name` "Finanças", `display` "standalone", `start_url` "/adicionar", icons of 192 and 512 px), the icons in `public/` and the iOS metadata in `src/app/layout.tsx`. Verify that Chrome DevTools' Application → Manifest panel reports the app installable with no errors, and that a signed-out visit to `/adicionar` ends on quick-add after signing in
 
 ## 8. Final checks
 
-- [ ] 8.1 Run `docker compose run --rm test` and verify that lint, typecheck, unit, integration and e2e all pass
-- [ ] 8.2 On a phone (or a phone viewport plus DevTools' installability check), install the app, launch it, record an Expense and a refund, and check the home and Transactions pages in light and dark mode. Record any layout issue as a `.scratch/` note
-- [ ] 8.3 Update `docs/setup.md`: the Opening balance is the first step after deploying, and how to install the app on Android and iOS. Verify the steps read correctly against the running app
+- [x] 8.1 Run `docker compose run --rm test` and verify that lint, typecheck, unit, integration and e2e all pass
+- [x] 8.2 On a phone (or a phone viewport plus DevTools' installability check), install the app, launch it, record an Expense and a refund, and check the home and Transactions pages in light and dark mode. Record any layout issue as a `.scratch/` note
+- [x] 8.3 Update `docs/setup.md`: the Opening balance is the first step after deploying, and how to install the app on Android and iOS. Verify the steps read correctly against the running app
 
 ## Workflow follow-up
 

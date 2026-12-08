@@ -18,6 +18,8 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Finanças",
   description: "As finanças do casal, sem planilha.",
+  // iOS: full screen from the home screen. The icon is `app/apple-icon.png`.
+  appleWebApp: { title: "Finanças", statusBarStyle: "default" },
 };
 
 /**
