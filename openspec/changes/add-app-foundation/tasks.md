@@ -45,7 +45,7 @@
 
 ## 7. Setup documentation
 
-- [ ] 7.1 Write `docs/setup.md` covering local development (Docker, `supabase start`, `.env.local`, test commands) and the production setup steps from design.md (Migration Plan). Verify by following the local steps from a clean clone and getting `pnpm dev` running with a working sign-in
+- [x] 7.1 Write `docs/setup.md` covering local development (Docker, `supabase start`, `.env.local`, test commands) and the production setup steps from design.md (Migration Plan). Verify by following the local steps from a clean clone and getting `pnpm dev` running with a working sign-in
 
 ## 8. Integration check
 
