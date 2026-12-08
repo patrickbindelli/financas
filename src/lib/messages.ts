@@ -13,6 +13,7 @@ export const messages = {
     "Este link de redefinição é inválido ou expirou. Peça um novo.",
   required: "Campo obrigatório.",
   amountInvalid: "Valor inválido.",
+  amountTooLarge: "Valor alto demais.",
   amountTooPrecise: "Use no máximo duas casas decimais.",
   dateInvalid: "Data inválida. Use dd/mm/aaaa.",
   categoryNameRequired: "Informe um nome para a categoria.",

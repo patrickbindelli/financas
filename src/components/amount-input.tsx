@@ -1,6 +1,6 @@
 "use client";
 
-import { type ComponentProps, type Ref, useEffect, useRef } from "react";
+import { type ComponentProps, type Ref, useEffect, useLayoutEffect, useRef } from "react";
 
 import { Input } from "@/components/ui/input";
 import { messages } from "@/lib/messages";
@@ -55,7 +55,8 @@ export function AmountInput({
   const inputRef = useRef<HTMLInputElement>(null);
   // The native listener outlives renders: read the latest value through refs.
   const latest = useRef({ value, onValueChange });
-  useEffect(() => {
+  // Before the browser paints, so a quick next keystroke sees this value.
+  useLayoutEffect(() => {
     latest.current = { value, onValueChange };
   });
 
@@ -126,7 +127,9 @@ export function AmountInput({
         onPaste={(event) => {
           event.preventDefault();
           const parsed = parseBRL(event.clipboardData.getData("text"));
-          if (parsed.ok) onValueChange(parsed.amount);
+          if (parsed.ok && String(parsed.amount).length > MAX_DIGITS)
+            onPasteError?.(messages.amountTooLarge);
+          else if (parsed.ok) onValueChange(parsed.amount);
           else
             onPasteError?.(
               parsed.error === "too-precise" ? messages.amountTooPrecise : messages.amountInvalid,

@@ -59,7 +59,14 @@ export function CategoryRowActions({ category }: { category: Category }) {
               onClick={() => run(archiveCategoryAction)}
             >
               <Archive />
-              Arquivar
+              <span className="flex flex-col">
+                Arquivar
+                {category.isCardBill && (
+                  <span className="text-xs text-muted-foreground">
+                    A categoria do cartão de crédito não pode ser arquivada.
+                  </span>
+                )}
+              </span>
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>

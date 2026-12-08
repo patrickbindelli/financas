@@ -63,7 +63,8 @@ function initialValues(options: FormOptions, transaction?: Transaction, day = op
     /** Partner id, or COUPLE. */
     spenderId: spender && spender !== "couple" ? spender.id : spender ? COUPLE : options.partnerId,
     /** Once a Partner picks the Spender, a change of Category keeps it. */
-    spenderChosen: transaction !== undefined,
+    // An Income never had one, so turning it into an Expense gets the default.
+    spenderChosen: transaction?.kind === "expense",
     date: transaction?.date ?? day,
     period: transaction?.period ?? periodOf(day),
     description: transaction?.description ?? "",

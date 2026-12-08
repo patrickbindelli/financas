@@ -208,6 +208,13 @@ describe("the Spender and the Recorder", () => {
     expect(spenderOf((await getTransaction(ana, id))!)).toBe("couple");
   });
 
+  it("gives an Expense the default Spender when none is sent", async () => {
+    const id = await created(expense({ categoryId: categoryIds.Mercado }));
+    expect(spenderOf((await getTransaction(ana, id))!)).toMatchObject({ id: partnerIds.partnerA });
+    const rent = await created(expense({ categoryId: categoryIds.Moradia }));
+    expect(spenderOf((await getTransaction(ana, rent))!)).toBe("couple");
+  });
+
   it("ignores a Spender on an Income", async () => {
     const id = await created(income({ spenderId: partnerIds.partnerA }));
     expect(spenderOf((await getTransaction(ana, id))!)).toBeNull();

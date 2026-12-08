@@ -59,8 +59,10 @@ export function TransactionRow({
       aria-label={describeTransaction(transaction)}
       className="group flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 hover:bg-muted/50 focus-within:bg-muted/50"
       onClick={(event) => {
-        // The buttons and the delete dialog handle their own clicks.
-        if ((event.target as HTMLElement).closest("button, [role=alertdialog]")) return;
+        // Clicks from portals (the delete dialog and its backdrop) bubble here
+        // too; only the row's own content edits it. The buttons handle theirs.
+        const target = event.target as HTMLElement;
+        if (!event.currentTarget.contains(target) || target.closest("button")) return;
         setEditing(true);
       }}
     >
@@ -117,8 +119,11 @@ export function TransactionEditor({
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.key !== "Escape") return;
-    // Escape in an open list closes the list only.
-    if ((event.target as HTMLElement).getAttribute("aria-expanded") === "true") return;
+    // Escape in a menu or an open list closes just that. Menus are portalled,
+    // but their keys still bubble here through React.
+    const target = event.target as HTMLElement;
+    if (!event.currentTarget.contains(target)) return;
+    if (target.getAttribute("aria-expanded") === "true") return;
     event.preventDefault();
     draft.discard();
     onDone?.();

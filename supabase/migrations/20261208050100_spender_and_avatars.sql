@@ -8,6 +8,14 @@ alter table public.partners
   add column avatar_color text
     constraint partners_avatar_color_check check (avatar_color in ('teal', 'amber'));
 
+-- There are only ever two Partners, and only two colours to give them.
+do $$
+begin
+  if (select count(*) from public.partners) > 2 then
+    raise exception 'More than two Partners: assign avatar colours by hand before migrating.';
+  end if;
+end $$;
+
 -- Existing Partners: teal for the first to join, amber for the second.
 update public.partners p
 set avatar_color = case ranked.position when 1 then 'teal' else 'amber' end
@@ -74,6 +82,7 @@ as $$
   where c.id = default_spender.category_id;
 $$;
 
+revoke execute on function public.default_spender(uuid, uuid) from public;
 grant execute on function public.default_spender(uuid, uuid) to authenticated;
 
 -- Expenses recorded before Spenders existed, by their current Category.
@@ -83,3 +92,32 @@ update public.transactions
 set spender_id = public.default_spender(category_id, created_by)
 where kind = 'expense';
 alter table public.transactions enable trigger transactions_guard;
+
+-- A new Transaction recorded without a Spender gets the default. Null already
+-- means the couple, so an omitted Spender arrives as this placeholder, which no
+-- Partner has; the trigger replaces it before the row is checked or stored.
+alter table public.transactions
+  alter column spender_id set default '00000000-0000-0000-0000-000000000000';
+
+create function public.transactions_default_spender()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.spender_id = '00000000-0000-0000-0000-000000000000' then
+    new.spender_id := case
+      when new.kind = 'expense'
+        then public.default_spender(new.category_id, coalesce((select auth.uid()), new.created_by))
+      else null
+    end;
+  end if;
+  return new;
+end;
+$$;
+
+-- Named to run before `transactions_guard`: triggers fire in name order.
+create trigger transactions_default_spender
+  before insert or update on public.transactions
+  for each row execute function public.transactions_default_spender();

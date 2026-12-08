@@ -58,7 +58,10 @@ export type TransactionInput = {
   description?: string;
   categoryId?: string;
   earnerId?: string;
-  /** An Expense's Spender: a Partner's id, or empty for the couple. Ignored for an Income. */
+  /**
+   * An Expense's Spender: a Partner's id, or empty for the couple. Left out,
+   * a new Expense gets the default Spender. Ignored for an Income.
+   */
   spenderId?: string;
 };
 
@@ -139,7 +142,8 @@ const input = z.object({
   description: z.string().trim().max(200, messages.descriptionTooLong).optional(),
   categoryId: z.preprocess(emptyAsUndefined, z.string().optional()),
   earnerId: z.preprocess(emptyAsUndefined, z.string().optional()),
-  spenderId: z.preprocess(emptyAsUndefined, z.string().optional()),
+  // Not emptied: "" is the couple, and leaving it out asks for the default.
+  spenderId: z.string().optional(),
 });
 
 const fail = (error: string, field?: TransactionField): Failure<TransactionField> => ({
@@ -172,8 +176,11 @@ function toRow(values: TransactionInput) {
       description: v.description || null,
       category_id: isExpense ? v.categoryId : null,
       earner_id: isExpense ? null : v.earnerId,
-      // Null on an Expense is the couple.
-      spender_id: isExpense ? (v.spenderId ?? null) : null,
+      // Null on an Expense is the couple. Left out, the database applies the
+      // default Spender on insert, and keeps the current one on update.
+      ...(!isExpense
+        ? { spender_id: null }
+        : v.spenderId !== undefined && { spender_id: v.spenderId || null }),
     },
   };
 }

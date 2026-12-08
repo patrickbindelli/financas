@@ -455,6 +455,30 @@ describe("the Spender", () => {
     expect(data!.spender_id).toBe(spender);
   });
 
+  it.each([
+    ["the Recorder for a Variable Category", "Mercado", partnerIds.partnerA],
+    ["the couple for a Fixed Category", "Moradia", null],
+    ["the couple for the Card bill Category", "Cartão de crédito", null],
+  ])("is %s when none is given", async (_, category, expected) => {
+    const { data, error } = await partner
+      .from("transactions")
+      .insert(expense({ category_id: await categoryNamed(category) }))
+      .select("spender_id")
+      .single();
+    expect(error).toBeNull();
+    expect(data!.spender_id).toBe(expected);
+  });
+
+  it("stays empty on an Income when none is given", async () => {
+    const { data, error } = await partner
+      .from("transactions")
+      .insert(income())
+      .select("spender_id")
+      .single();
+    expect(error).toBeNull();
+    expect(data!.spender_id).toBeNull();
+  });
+
   // The migration backfills existing Expenses with this rule.
   it.each([
     ["a Variable Category", "Farmácia", partnerIds.partnerB],
