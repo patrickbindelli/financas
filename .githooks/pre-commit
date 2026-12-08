@@ -1,0 +1,6 @@
+#!/bin/sh
+# Fast checks only (no Docker). Integration and e2e tests: see docs/setup.md.
+set -e
+pnpm --silent lint
+pnpm --silent typecheck
+pnpm --silent test:unit

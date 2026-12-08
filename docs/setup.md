@@ -32,6 +32,8 @@ Local emails (password recovery) never leave your machine. Read them in Mailpit 
 
 ### Checks
 
+`pnpm install` turns on a pre-commit hook (`.githooks/pre-commit`) that runs lint, typecheck and the unit tests. The rest need Supabase running, so run them yourself before merging:
+
 ```bash
 pnpm lint
 pnpm typecheck
