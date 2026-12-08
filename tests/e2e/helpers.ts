@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** Users created by supabase/seed.sql. */
 export const users = {
@@ -78,6 +78,8 @@ export async function seedTransaction(row: {
   description?: string;
   category_id?: string;
   earner_id?: string;
+  /** An Expense's Spender; none means the couple. */
+  spender_id?: string;
   created_by?: string;
 }) {
   const { data, error } = await (await admin())
@@ -131,4 +133,18 @@ export async function storedAmount(id: string) {
     .eq("id", id)
     .maybeSingle();
   return (data?.amount as number | undefined) ?? null;
+}
+
+/** Types an amount as a Partner does on the bank-style field: digits only, `4590` for R$ 45,90. */
+export async function typeAmount(field: Locator, digits: string) {
+  await field.clear();
+  await field.pressSequentially(digits);
+}
+
+/** Picks a Category in a form's Category field by typing its name and choosing it. */
+export async function chooseCategory(form: Locator, name: string) {
+  const field = form.getByLabel("Categoria", { exact: true });
+  await field.fill(name);
+  await form.page().getByRole("option", { name, exact: true }).click();
+  await expect(field).toHaveValue(name);
 }

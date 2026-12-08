@@ -3,6 +3,13 @@ import { z } from "zod";
 
 import { messages } from "@/lib/messages";
 
+import {
+  CATEGORY_COLORS,
+  CATEGORY_ICON_KEYS,
+  type CategoryColor,
+  type CategoryIcon,
+} from "./appearance";
+
 export const CATEGORY_KINDS = ["fixed", "variable"] as const;
 export type CategoryKind = (typeof CATEGORY_KINDS)[number];
 
@@ -12,6 +19,8 @@ export type Category = {
   kind: CategoryKind;
   isCardBill: boolean;
   archivedAt: string | null;
+  color: CategoryColor;
+  icon: CategoryIcon;
 };
 
 export type CategoryResult =
@@ -24,9 +33,11 @@ type Row = {
   kind: CategoryKind;
   is_card_bill: boolean;
   archived_at: string | null;
+  color: CategoryColor;
+  icon: CategoryIcon;
 };
 
-const COLUMNS = "id, name, kind, is_card_bill, archived_at";
+const COLUMNS = "id, name, kind, is_card_bill, archived_at, color, icon";
 
 const toCategory = (row: Row): Category => ({
   id: row.id,
@@ -34,11 +45,15 @@ const toCategory = (row: Row): Category => ({
   kind: row.kind,
   isCardBill: row.is_card_bill,
   archivedAt: row.archived_at,
+  color: row.color,
+  icon: row.icon,
 });
 
 const input = z.object({
   name: z.string().trim().min(1, messages.categoryNameRequired).max(60),
   kind: z.enum(CATEGORY_KINDS),
+  color: z.enum(CATEGORY_COLORS, messages.categoryColorRequired),
+  icon: z.enum(CATEGORY_ICON_KEYS as [CategoryIcon, ...CategoryIcon[]], messages.categoryIconRequired),
 });
 
 export type CategoryInput = z.input<typeof input>;
@@ -92,7 +107,7 @@ export async function createCategory(
   return { ok: true, category: toCategory(data) };
 }
 
-/** Renames a Category and/or changes its Kind. */
+/** Renames a Category, or changes its Kind, colour or icon. */
 export async function updateCategory(
   db: SupabaseClient,
   id: string,

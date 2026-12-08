@@ -51,3 +51,21 @@ const typed = new Intl.NumberFormat("pt-BR", {
 export function formatTyped(amount: Centavos): string {
   return typed.format(Math.abs(amount) / 100);
 }
+
+/** The most digits an amount field takes: far past any household amount, and exact as a number. */
+const MAX_DIGITS = 13;
+
+/**
+ * Bank-style entry: a typed digit shifts the amount one place left in
+ * centavos, so `8`, `0`, `0` reads R$ 0,08, R$ 0,80, R$ 8,00.
+ */
+export function typeDigit(amount: Centavos, key: string): Centavos {
+  if (!/^\d$/.test(key)) return amount;
+  if (String(Math.abs(amount)).length >= MAX_DIGITS) return amount;
+  return amount * 10 + Number(key);
+}
+
+/** Undoes the last typed digit: R$ 8,00 becomes R$ 0,80. */
+export function deleteDigit(amount: Centavos): Centavos {
+  return Math.trunc(amount / 10);
+}

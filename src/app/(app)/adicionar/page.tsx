@@ -10,7 +10,7 @@ import { TransactionForm } from "../_transactions/transaction-form";
 /** Quick-add, full screen: what the installed app opens on. */
 export default function AddPage() {
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 p-4 md:p-6">
+    <main className="flex w-full flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8 *:max-w-xl">
       <h1 className="text-2xl font-semibold">Adicionar</h1>
       <Suspense fallback={<p className="text-muted-foreground">Carregando…</p>}>
         <QuickAdd />

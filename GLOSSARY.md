@@ -8,6 +8,10 @@ A shared personal-finance ledger for a couple who pool all income in one account
 One of the two people who share the finances and use the app, with equal rights to everything in it.
 _Avoid_: User, member, account, admin
 
+**Recorder**:
+The Partner who recorded a Transaction in the app. Not necessarily its Earner.
+_Avoid_: Author, owner, creator
+
 ## Money movements
 
 **Transaction**:
@@ -25,6 +29,10 @@ _Avoid_: Owner, user
 **Expense**:
 A Transaction paying money out of the shared pool for something consumed. Moving money into a Reserve is not an Expense. A refund is a negative Expense in the original Category, not an Income.
 _Avoid_: Cost, spending, despesa, gasto
+
+**Spender**:
+Whom an Expense is attributed to: one Partner, or both as a couple for shared costs such as rent or a Card bill. It changes no total.
+_Avoid_: Buyer, payer, owner
 
 **Card bill**:
 The total of a credit card's monthly statement, recorded as one Expense in the Period it is paid, under a Variable Category of its own. Individual card purchases are not recorded.

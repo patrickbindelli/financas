@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 
 import {
   archiveCategory,
+  type CategoryInput,
   type CategoryResult,
   createCategory,
   restoreCategory,
@@ -19,10 +20,14 @@ const done = (result: CategoryResult): CategoryFormState => {
   return { ok: true };
 };
 
-const fields = (formData: FormData) => ({
-  name: String(formData.get("name") ?? ""),
-  kind: String(formData.get("kind") ?? "") as "fixed" | "variable",
-});
+// Unchecked here: `createCategory` and `updateCategory` validate every field.
+const fields = (formData: FormData) =>
+  ({
+    name: String(formData.get("name") ?? ""),
+    kind: String(formData.get("kind") ?? ""),
+    color: String(formData.get("color") ?? ""),
+    icon: String(formData.get("icon") ?? ""),
+  }) as CategoryInput;
 
 export async function createCategoryAction(
   _previous: CategoryFormState,

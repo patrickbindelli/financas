@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { goToSignedIn } from "./helpers";
+import { daysAgo, goToSignedIn, resetLedger, seedOpeningBalance } from "./helpers";
 
 test("the main navigation reaches each page and offers sign-out", async ({
   page,
@@ -32,4 +32,26 @@ test("the main navigation reaches each page and offers sign-out", async ({
   await expect(page).toHaveURL(/\/$/);
 
   await expect(page.getByRole("button", { name: "Sair" })).toBeVisible();
+});
+
+test("Adicionar opens quick-add on phones and the entry row on desktop", async ({
+  page,
+}, testInfo) => {
+  await resetLedger();
+  await seedOpeningBalance(0, daysAgo(30));
+  await goToSignedIn(page, "/categorias");
+  const nav = page.getByRole("navigation", { name: "Principal" });
+  await nav.getByRole("link", { name: "Adicionar" }).click();
+
+  if (testInfo.project.name === "mobile") {
+    await expect(page).toHaveURL(/\/adicionar$/);
+    await expect(page.getByRole("form", { name: "Nova transação" }).getByLabel("Valor")).toBeFocused();
+  } else {
+    await expect(page).toHaveURL(/\/transacoes$/);
+    const entry = page
+      .getByRole("region", { name: "Lançamentos" })
+      .getByRole("form", { name: "Nova transação" });
+    await expect(entry.getByLabel("Valor")).toBeFocused();
+  }
+  await resetLedger();
 });

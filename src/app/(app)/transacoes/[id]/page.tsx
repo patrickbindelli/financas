@@ -13,7 +13,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default function EditTransactionPage({ params }: PageProps<"/transacoes/[id]">) {
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 p-4 md:p-6">
+    <main className="flex w-full flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8 *:max-w-xl">
       <Link
         href="/transacoes"
         className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
@@ -36,5 +36,12 @@ async function Edit({ params }: { params: PageProps<"/transacoes/[id]">["params"
   const [transaction, options] = await Promise.all([getTransaction(db, id), loadFormOptions(db)]);
   // Every Transaction comes after the Opening balance, so options exist when it does.
   if (!transaction || !options) notFound();
-  return <EditTransaction transaction={transaction} options={options} />;
+  return (
+    <>
+      <p className="-mt-4 text-sm text-muted-foreground">
+        Lançado por {transaction.recorder.name}
+      </p>
+      <EditTransaction transaction={transaction} options={options} />
+    </>
+  );
 }

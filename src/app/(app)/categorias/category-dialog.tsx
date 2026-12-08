@@ -20,7 +20,17 @@ import {
   FieldSet,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  CATEGORY_COLORS,
+  CATEGORY_ICON_KEYS,
+  CATEGORY_ICONS,
+  COLOR_CLASSES,
+  COLOR_LABELS,
+  ICON_LABELS,
+  NEUTRAL_APPEARANCE,
+} from "@/lib/categories/appearance";
 import type { Category } from "@/lib/categories/categories";
+import { cn } from "@/lib/utils";
 
 import {
   type CategoryFormState,
@@ -109,6 +119,51 @@ function CategoryForm({
               A categoria do cartão de crédito é sempre variável.
             </p>
           )}
+        </FieldSet>
+        <FieldSet>
+          <FieldLegend variant="label">Cor</FieldLegend>
+          <div className="flex flex-wrap gap-2">
+            {CATEGORY_COLORS.map((color) => (
+              <input
+                key={color}
+                type="radio"
+                name="color"
+                value={color}
+                aria-label={COLOR_LABELS[color]}
+                title={COLOR_LABELS[color]}
+                defaultChecked={(category?.color ?? NEUTRAL_APPEARANCE.color) === color}
+                className={cn(
+                  "size-7 cursor-pointer appearance-none rounded-full outline-none ring-offset-2 ring-offset-background checked:ring-2 checked:ring-foreground focus-visible:ring-2 focus-visible:ring-ring",
+                  COLOR_CLASSES[color].swatch,
+                )}
+              />
+            ))}
+          </div>
+        </FieldSet>
+        <FieldSet>
+          <FieldLegend variant="label">Ícone</FieldLegend>
+          <div className="grid grid-cols-7 gap-1 sm:grid-cols-9">
+            {CATEGORY_ICON_KEYS.map((icon) => {
+              const Icon = CATEGORY_ICONS[icon];
+              return (
+                <label
+                  key={icon}
+                  title={ICON_LABELS[icon]}
+                  className="relative flex size-9 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted has-checked:bg-muted has-checked:text-foreground has-checked:ring-1 has-checked:ring-foreground has-focus-visible:ring-2 has-focus-visible:ring-ring"
+                >
+                  <input
+                    type="radio"
+                    name="icon"
+                    value={icon}
+                    aria-label={ICON_LABELS[icon]}
+                    defaultChecked={(category?.icon ?? NEUTRAL_APPEARANCE.icon) === icon}
+                    className="absolute inset-0 cursor-pointer appearance-none rounded-md outline-none"
+                  />
+                  <Icon aria-hidden className="size-4" />
+                </label>
+              );
+            })}
+          </div>
         </FieldSet>
         {state.error && <FieldError>{state.error}</FieldError>}
       </FieldGroup>

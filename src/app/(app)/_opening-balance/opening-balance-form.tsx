@@ -2,12 +2,12 @@
 
 import { useId, useState, useTransition } from "react";
 
+import { AmountInput, type AmountValue, amountText } from "@/components/amount-input";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import type { CalendarDate } from "@/lib/dates/dates";
 import { messages } from "@/lib/messages";
-import { formatTyped } from "@/lib/money/money";
 import type { OpeningBalance } from "@/lib/opening-balance/opening-balance";
 
 import { saveOpeningBalanceAction } from "./actions";
@@ -25,7 +25,7 @@ export function OpeningBalanceForm({
   onSaved?: () => void;
 }) {
   const id = useId();
-  const [amount, setAmount] = useState(initial ? formatTyped(initial.amount) : "");
+  const [amount, setAmount] = useState<AmountValue>(initial ? Math.abs(initial.amount) : null);
   const [negative, setNegative] = useState((initial?.amount ?? 0) < 0);
   const [date, setDate] = useState(initial?.date ?? today);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -35,7 +35,7 @@ export function OpeningBalanceForm({
     event.preventDefault();
     startTransition(async () => {
       try {
-        const result = await saveOpeningBalanceAction({ amount, negative, date });
+        const result = await saveOpeningBalanceAction({ amount: amountText(amount), negative, date });
         if (result.ok) {
           setFailure(null);
           onSaved?.();
@@ -59,13 +59,13 @@ export function OpeningBalanceForm({
       <FieldGroup>
         <Field data-invalid={failure?.field === "amount" || undefined}>
           <FieldLabel htmlFor={`${id}-amount`}>Valor</FieldLabel>
-          <Input
+          <AmountInput
             id={`${id}-amount`}
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="0,00"
+            className="h-8"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onValueChange={setAmount}
+            onPasteError={(error) => setFailure({ error, field: "amount" })}
+            negative={negative}
             aria-invalid={failure?.field === "amount" || undefined}
           />
           {errorFor("amount")}

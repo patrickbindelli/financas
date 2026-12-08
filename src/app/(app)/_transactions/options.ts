@@ -4,26 +4,39 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { today } from "@/lib/dates/dates";
 import { getOpeningBalance } from "@/lib/opening-balance/opening-balance";
-import { categoriesByUse, listEarners } from "@/lib/transactions/transactions";
+import {
+  categoriesByUse,
+  listDescriptionSuggestions,
+  listPartners,
+} from "@/lib/transactions/transactions";
 
-import type { FormOptions } from "./transaction-form";
+import type { FormOptions } from "./use-transaction-draft";
 
 /**
  * What the Transaction form offers, or null while there is no Opening balance
  * (no Transaction can be recorded until there is one).
  */
 export async function loadFormOptions(db: SupabaseClient): Promise<FormOptions | null> {
-  const [opening, categories, earners, claims] = await Promise.all([
+  const [opening, categories, partners, suggestions, claims] = await Promise.all([
     getOpeningBalance(db),
     categoriesByUse(db),
-    listEarners(db),
+    listPartners(db),
+    listDescriptionSuggestions(db),
     db.auth.getClaims(),
   ]);
   if (!opening) return null;
   return {
-    categories: categories.map((c) => ({ id: c.id, name: c.name, archived: false })),
-    earners,
-    partnerId: claims.data?.claims.sub ?? earners[0]?.id ?? "",
+    categories: categories.map(({ id, name, kind, isCardBill, color, icon }) => ({
+      id,
+      name,
+      kind,
+      isCardBill,
+      color,
+      icon,
+    })),
+    partners,
+    suggestions,
+    partnerId: claims.data?.claims.sub ?? partners[0]?.id ?? "",
     today: today(),
     openingDate: opening.date,
   };

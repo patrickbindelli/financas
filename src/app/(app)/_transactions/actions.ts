@@ -10,8 +10,6 @@ import {
   updateTransaction,
 } from "@/lib/transactions/transactions";
 
-import { loadFormOptions } from "./options";
-
 export async function createTransactionAction(values: TransactionInput) {
   const db = await createSupabaseServerClient();
   const result = await createTransaction(db, values);
@@ -31,9 +29,4 @@ export async function deleteTransactionAction(id: string) {
   const result = await deleteTransaction(db, id);
   if (result.ok) refresh();
   return result;
-}
-
-/** The form's choices, for the quick-add dialog, which loads them when it opens. */
-export async function formOptionsAction() {
-  return loadFormOptions(await createSupabaseServerClient());
 }

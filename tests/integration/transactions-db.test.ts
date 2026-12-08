@@ -331,7 +331,13 @@ describe("the ledger is protected at the source", () => {
 
   it.each(["anonymous", "stranger"] as const)("shows %s nothing", async (who) => {
     const client = await outsider(who);
-    for (const table of ["transactions", "opening_balance", "period_totals", "expected_balance"]) {
+    for (const table of [
+      "transactions",
+      "opening_balance",
+      "period_totals",
+      "expected_balance",
+      "category_spending",
+    ]) {
       const { data } = await client.from(table).select("*");
       expect(data ?? [], table).toEqual([]);
     }
@@ -420,5 +426,149 @@ describe("totals", () => {
     expect(await expectedBalance()).toBe(94_500);
     await partner.from("transactions").delete().eq("id", data!.id);
     expect(await expectedBalance()).toBe(100_000);
+  });
+});
+
+describe("the Spender", () => {
+  beforeEach(() => setOpeningBalance());
+
+  async function categoryNamed(name: string) {
+    const { data } = await partner.from("categories").select("id").eq("name", name).single();
+    return data!.id as string;
+  }
+
+  it("is refused on an Income", async () => {
+    const { error } = await insert(income({ spender_id: partnerIds.partnerA }));
+    expect(error?.code).toBe("23514");
+  });
+
+  it.each([
+    ["a Partner", partnerIds.partnerB],
+    ["the couple (null)", null],
+  ])("can be %s on an Expense", async (_, spender) => {
+    const { data, error } = await partner
+      .from("transactions")
+      .insert(expense({ spender_id: spender }))
+      .select("spender_id")
+      .single();
+    expect(error).toBeNull();
+    expect(data!.spender_id).toBe(spender);
+  });
+
+  it.each([
+    ["the Recorder for a Variable Category", "Mercado", partnerIds.partnerA],
+    ["the couple for a Fixed Category", "Moradia", null],
+    ["the couple for the Card bill Category", "Cartão de crédito", null],
+  ])("is %s when none is given", async (_, category, expected) => {
+    const { data, error } = await partner
+      .from("transactions")
+      .insert(expense({ category_id: await categoryNamed(category) }))
+      .select("spender_id")
+      .single();
+    expect(error).toBeNull();
+    expect(data!.spender_id).toBe(expected);
+  });
+
+  it("stays empty on an Income when none is given", async () => {
+    const { data, error } = await partner
+      .from("transactions")
+      .insert(income())
+      .select("spender_id")
+      .single();
+    expect(error).toBeNull();
+    expect(data!.spender_id).toBeNull();
+  });
+
+  // The migration backfills existing Expenses with this rule.
+  it.each([
+    ["a Variable Category", "Farmácia", partnerIds.partnerB],
+    ["a Fixed Category", "Contas da casa", null],
+    ["the Card bill Category", "Cartão de crédito", null],
+  ])("defaults for %s from the Recorder", async (_, category, expected) => {
+    const { data, error } = await partner.rpc("default_spender", {
+      category_id: await categoryNamed(category),
+      recorder: partnerIds.partnerB,
+    });
+    expect(error).toBeNull();
+    expect(data).toBe(expected);
+  });
+});
+
+describe("Partner avatar colours", () => {
+  it("gives each Partner a colour of their own", async () => {
+    const { data } = await partner.from("partners").select("avatar_color");
+    const colors = data!.map((p) => p.avatar_color);
+    expect(colors).toHaveLength(2);
+    expect(colors.every((c) => c === "teal" || c === "amber")).toBe(true);
+    expect(new Set(colors).size).toBe(2);
+  });
+});
+
+describe("spending by Category", () => {
+  beforeEach(() => setOpeningBalance());
+
+  const date = daysAgo(40);
+  const period = periodOf(date);
+
+  async function spending(of = period) {
+    const { data, error } = await partner
+      .from("category_spending")
+      .select("category_id, amount")
+      .eq("period", of);
+    if (error) throw new Error(error.message);
+    return Object.fromEntries(data.map((row) => [row.category_id, row.amount]));
+  }
+
+  async function categoryNamed(name: string) {
+    const { data } = await partner.from("categories").select("id").eq("name", name).single();
+    return data!.id as string;
+  }
+
+  it("sums each Category's Expenses in the Period, counting refunds as negative", async () => {
+    const lazer = await categoryNamed("Lazer");
+    await insert(expense({ date, amount: 90_000 }));
+    await insert(expense({ date, amount: 10_000 }));
+    await insert(expense({ date, amount: -5_000 }));
+    await insert(expense({ date, category_id: lazer, amount: -20_000 }));
+    await insert(income({ date }));
+    await insert(expense({ date, period: shiftPeriod(period, 1), amount: 1 }));
+
+    expect(await spending()).toEqual({ [mercado]: 95_000, [lazer]: -20_000 });
+    expect(await spending(shiftPeriod(period, 1))).toEqual({ [mercado]: 1 });
+  });
+});
+
+describe("description suggestions", () => {
+  beforeEach(() => setOpeningBalance());
+
+  async function categoryNamed(name: string) {
+    const { data } = await partner.from("categories").select("id").eq("name", name).single();
+    return data!.id as string;
+  }
+
+  it("gives each Expense description once, with its latest Category, latest first", async () => {
+    const fora = await categoryNamed("Alimentação fora");
+    await insert(expense({ date: daysAgo(5), description: "iFood" }));
+    await insert(expense({ date: daysAgo(3), description: "iFood", category_id: fora }));
+    await insert(expense({ date: daysAgo(4), description: "Feira" }));
+    await insert(expense({ date: daysAgo(1), description: null }));
+    await insert(income({ date: daysAgo(1), description: "Salário" }));
+
+    const { data, error } = await partner
+      .from("description_suggestions")
+      .select("description, category_id");
+    expect(error).toBeNull();
+    expect(data).toEqual([
+      { description: "iFood", category_id: fora },
+      { description: "Feira", category_id: mercado },
+    ]);
+  });
+
+  it("shows outsiders nothing", async () => {
+    await insert(expense({ description: "Segredo" }));
+    const { data } = await (await signedInClient("stranger"))
+      .from("description_suggestions")
+      .select("*");
+    expect(data ?? []).toEqual([]);
   });
 });

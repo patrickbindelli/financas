@@ -1,26 +1,41 @@
+import { ArrowRight } from "lucide-react";
+import Link from "next/link";
 import { Suspense, useId } from "react";
 
 import { PeriodTotals } from "@/components/period-totals";
+import { SignedAmount } from "@/components/signed-amount";
+import { SpendingByCategory } from "@/components/spending-by-category";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { currentPeriod, formatDate, formatPeriod, today } from "@/lib/dates/dates";
-import { formatBRL } from "@/lib/money/money";
+import { currentPeriod, formatPeriod, type Period, today } from "@/lib/dates/dates";
 import {
   getExpectedBalance,
   getOpeningBalance,
   type OpeningBalance,
 } from "@/lib/opening-balance/opening-balance";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { getTotals } from "@/lib/transactions/transactions";
-import { cn } from "@/lib/utils";
+import { groupByDay } from "@/lib/transactions/display";
+import {
+  getSpendingByCategory,
+  getTotals,
+  listPartners,
+  listPeriod,
+  type Partner,
+  type SpendingCategory,
+  type Totals,
+  type Transaction,
+} from "@/lib/transactions/transactions";
 
-import { AddTransactionButton } from "./_transactions/add-transaction-button";
-import { OpeningBalanceDialog } from "./_opening-balance/opening-balance-dialog";
+import { ExpectedBalanceInfo } from "./_opening-balance/expected-balance-info";
 import { OpeningBalanceSetup } from "./_opening-balance/opening-balance-setup";
+import { RecentTimeline } from "./transacoes/timeline";
+
+/** How many of the Current Period's Transactions home shows. */
+const LATEST = 8;
 
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-4 md:p-6">
+    <main className="flex w-full flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8">
       <h1 className="text-2xl font-semibold">Início</h1>
       <Suspense fallback={<p className="text-muted-foreground">Carregando…</p>}>
         <Summary />
@@ -38,14 +53,21 @@ async function Summary() {
   if (!opening || expected === null) return <OpeningBalanceSetup today={today()} />;
 
   const period = currentPeriod();
-  const totals = await getTotals(db, period);
+  const [totals, spending, transactions, partners] = await Promise.all([
+    getTotals(db, period),
+    getSpendingByCategory(db, period),
+    listPeriod(db, period),
+    listPartners(db),
+  ]);
 
   return (
-    <>
-      <ExpectedBalance amount={expected} opening={opening} />
-      <PeriodSummary period={period} totals={totals} />
-      <AddTransactionButton className={cn(buttonVariants({ size: "lg" }), "h-12 text-base")} />
-    </>
+    <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+      <div className="flex flex-col gap-6">
+        <ExpectedBalance amount={expected} opening={opening} />
+        <PeriodSummary period={period} totals={totals} spending={spending} />
+      </div>
+      <LatestTransactions transactions={transactions} partners={partners} />
+    </div>
   );
 }
 
@@ -54,23 +76,16 @@ function ExpectedBalance({ amount, opening }: { amount: number; opening: Opening
   return (
     <Card role="region" aria-labelledby={id}>
       <CardHeader>
-        <CardTitle id={id} className="text-sm font-normal text-muted-foreground">
-          Saldo esperado
-        </CardTitle>
+        <div className="flex items-center gap-1">
+          <CardTitle id={id} className="text-sm font-normal text-muted-foreground">
+            Saldo esperado
+          </CardTitle>
+          <ExpectedBalanceInfo opening={opening} today={today()} />
+        </div>
       </CardHeader>
-      <CardContent className="flex flex-col gap-2">
-        <p
-          aria-labelledby={id}
-          className={cn("text-3xl font-semibold tabular-nums", amount < 0 && "text-destructive")}
-        >
-          {formatBRL(amount)}
-        </p>
-        <p className="text-sm text-muted-foreground">
-          Compare com o saldo do banco. Se for diferente, falta lançar alguma transação.
-        </p>
-        <p className="text-xs text-muted-foreground">
-          Desde o saldo inicial de {formatBRL(opening.amount)} em {formatDate(opening.date)}.{" "}
-          <OpeningBalanceDialog initial={opening} today={today()} />
+      <CardContent>
+        <p aria-labelledby={id} className="text-3xl font-semibold">
+          <SignedAmount amount={amount} kind="balance" />
         </p>
       </CardContent>
     </Card>
@@ -80,9 +95,11 @@ function ExpectedBalance({ amount, opening }: { amount: number; opening: Opening
 function PeriodSummary({
   period,
   totals,
+  spending,
 }: {
-  period: string;
-  totals: Awaited<ReturnType<typeof getTotals>>;
+  period: Period;
+  totals: Totals;
+  spending: { category: SpendingCategory; amount: number }[];
 }) {
   const id = useId();
   return (
@@ -90,8 +107,42 @@ function PeriodSummary({
       <CardHeader>
         <CardTitle id={id}>{formatPeriod(period)}</CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-col gap-5">
         <PeriodTotals totals={totals} />
+        <SpendingByCategory rows={spending} variant="folded" />
+      </CardContent>
+    </Card>
+  );
+}
+
+function LatestTransactions({
+  transactions,
+  partners,
+}: {
+  transactions: Transaction[];
+  partners: Partner[];
+}) {
+  const id = useId();
+  return (
+    <Card role="region" aria-labelledby={id}>
+      <CardHeader className="flex flex-row items-center justify-between">
+        <CardTitle id={id}>Últimas transações</CardTitle>
+        <Link
+          href="/transacoes"
+          className={buttonVariants({ variant: "ghost", size: "sm" })}
+        >
+          Ver em Transações
+          <ArrowRight />
+        </Link>
+      </CardHeader>
+      <CardContent>
+        {transactions.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            Nada lançado neste período ainda. Use “Adicionar” para lançar a primeira transação.
+          </p>
+        ) : (
+          <RecentTimeline days={groupByDay(transactions.slice(0, LATEST))} partners={partners} />
+        )}
       </CardContent>
     </Card>
   );
