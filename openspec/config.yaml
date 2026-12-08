@@ -9,8 +9,11 @@ context: |
   Workflow conventions: docs/agents/workflow.md.
 
 rules:
+  design:
+     - List at most 3 test seams, only for risky logic.
   tasks:
     - Each group's first task writes the test for the acceptance criterion that group delivers, so it goes red before the code that satisfies it.
+    - Don't add a separate test task for every feature task.
 
 # Per-artifact rules (optional)
 # Add custom rules for specific artifacts.
