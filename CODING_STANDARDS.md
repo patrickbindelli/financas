@@ -21,3 +21,43 @@ A date or time worked out on the server and kept in client state is wrong once t
 ## Redirects stay inside the app
 
 A redirect target that comes from the request (a query parameter, a form field) goes through `safeNext` from `src/lib/safe-next.ts`. Links to the app itself, such as the ones in emails, are built with `siteUrl()`. The lint rule against reading `origin`/`host` headers is only a safety net: it misses `referer`, `request.nextUrl.origin` and `new URL(path, request.url)`, so check for those by eye.
+
+# Interface
+
+How screens look and behave. Shared pieces live in `src/components/`: reuse them before building another.
+
+## One primary action per screen
+
+Only the action a screen exists for uses the accent (`Button`'s default variant): saving a form, "Adicionar". Everything else is `outline`, `ghost` or a link. Two accent buttons side by side mean one of them should step down.
+
+## Use the desktop width
+
+No narrow centred column on desktop (`max-w-md`, `max-w-3xl` on a whole page). Lay content out in columns or let lists and tables take the width. A cap is fine on a single form inside a wider layout, and on sign-in.
+
+## Actions sit next to their item
+
+Edit, delete and similar actions live on the row or card they act on, not in a toolbar elsewhere. On desktop they may appear on hover or focus, and must also be reachable by keyboard.
+
+## Rarer actions go behind "⋯"
+
+An action used now and then (archive, restore, move to another Period) goes in a `DropdownMenu` behind a "⋯" button with an accessible label, so the row shows only what is used every day.
+
+## Explanations go behind ⓘ or in empty states
+
+Help text doesn't take permanent space on a screen. Put it in an `InfoPopover` next to what it explains, or in the empty state shown before there is anything to list.
+
+## Show whose Transaction it is
+
+A listed Transaction shows the `PartnerAvatar` of its Earner or Spender (both for "Casal"). The Recorder appears only in its details, as "Lançado por …".
+
+## Amounts are coloured by meaning
+
+Render listed amounts with `SignedAmount`: an Income in `text-income` with "+", an Expense in the normal text colour, a refund in `text-income` with "+" and marked "Estorno". `text-destructive` is only for a Shortfall or a negative Expected balance, never for an ordinary Expense.
+
+## One accent colour
+
+The indigo `primary` is the only accent: primary actions, the current navigation item and focus. Don't add other brand colours or tint neutral surfaces. Colour elsewhere comes only from Category colours, Partner avatars and amount colours, all from the tokens in `globals.css`, never raw Tailwind palette classes.
+
+## Categories are chips
+
+Wherever a Category is shown (a row, a picker, a filter, a summary), render it with `CategoryChip`, which carries its colour, icon and name.

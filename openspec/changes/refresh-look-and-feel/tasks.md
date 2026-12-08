@@ -2,13 +2,13 @@
 
 ## 1. Tokens, font and interface standards
 
-- [ ] 1.1 Keep the font fix in `src/app/globals.css` (`--font-sans: var(--font-geist-sans)`), make `--primary`, `--ring` and `--sidebar-primary` indigo in both themes, and add `--income`, the Category palette tokens (about ten, light and dark) and the two Partner avatar tokens, exposed as Tailwind colours. Verify with `pnpm typecheck` and `pnpm lint`
-- [ ] 1.2 Add an "Interface" section to `CODING_STANDARDS.md` with the rules in design.md (one primary action, use the desktop width, actions next to their item, "⋯" for rarer actions, explanations behind ⓘ or in empty states, whose Transaction it is, amount colours, one accent, Categories as chips). Verify it reads as review rules, one heading per rule like the existing sections
+- [x] 1.1 Keep the font fix in `src/app/globals.css` (`--font-sans: var(--font-geist-sans)`), make `--primary`, `--ring` and `--sidebar-primary` indigo in both themes, and add `--income`, the Category palette tokens (about ten, light and dark) and the two Partner avatar tokens, exposed as Tailwind colours. Verify with `pnpm typecheck` and `pnpm lint`
+- [x] 1.2 Add an "Interface" section to `CODING_STANDARDS.md` with the rules in design.md (one primary action, use the desktop width, actions next to their item, "⋯" for rarer actions, explanations behind ⓘ or in empty states, whose Transaction it is, amount colours, one accent, Categories as chips). Verify it reads as review rules, one heading per rule like the existing sections
 
 ## 2. Bank-style amount entry
 
-- [ ] 2.1 With `/tdd`, add `typeDigit` and `deleteDigit` to `src/lib/money` from the localization scenarios (`8`,`0`,`0`; deleting; non-digits ignored; the 13-digit cap). Verify with `pnpm test:unit src/lib/money/money.test.ts`
-- [ ] 2.2 Build `src/components/amount-input.tsx`: digit typing, deletion, paste through `parseBRL` (with its error), `inputMode="numeric"`, and a `negative` prop showing the red "−". Use it in `TransactionForm` and the Opening balance form, which still submit the amount as text. Verify with `pnpm typecheck` and by updating the existing e2e tests that type amounts (`45,90` → `4590`) through a shared helper in `tests/e2e/helpers.ts`, then running `pnpm test:e2e tests/e2e/quick-add.spec.ts`
+- [x] 2.1 With `/tdd`, add `typeDigit` and `deleteDigit` to `src/lib/money` from the localization scenarios (`8`,`0`,`0`; deleting; non-digits ignored; the 13-digit cap). Verify with `pnpm test:unit src/lib/money/money.test.ts`
+- [x] 2.2 Build `src/components/amount-input.tsx`: digit typing, deletion, paste through `parseBRL` (with its error), `inputMode="numeric"`, and a `negative` prop showing the red "−". Use it in `TransactionForm` and the Opening balance form, which still submit the amount as text. Verify with `pnpm typecheck` and by updating the existing e2e tests that type amounts (`45,90` → `4590`) through a shared helper in `tests/e2e/helpers.ts`, then running `pnpm test:e2e tests/e2e/quick-add.spec.ts`
 
 ## 3. Category colour and icon
 

@@ -10,6 +10,7 @@ import {
   resetLedger,
   seedOpeningBalance,
   seedTransaction,
+  typeAmount,
 } from "./helpers";
 
 test.beforeEach(async () => {
@@ -35,7 +36,7 @@ test("opens on the amount", async ({ page }) => {
 test("records an Expense in few steps", async ({ page }) => {
   await goToSignedIn(page, "/adicionar");
   const form = quickAdd(page);
-  await form.getByLabel("Valor").fill("45,90");
+  await typeAmount(form.getByLabel("Valor"), "4590");
   await form.getByLabel("Categoria").selectOption("Mercado");
   await form.getByRole("button", { name: "Salvar" }).click();
   await expect(page.getByText("Transação salva")).toBeVisible();
@@ -67,7 +68,7 @@ test("presets the Earner to the signed-in Partner", async ({ page }) => {
 test("saves a refund as a negative Expense", async ({ page }) => {
   await goToSignedIn(page, "/adicionar");
   const form = quickAdd(page);
-  await form.getByLabel("Valor").fill("200");
+  await typeAmount(form.getByLabel("Valor"), "20000");
   await form.getByLabel("Estorno").check();
   await form.getByLabel("Categoria").selectOption("Lazer");
   await form.getByRole("button", { name: "Salvar" }).click();
@@ -79,7 +80,7 @@ test("saves a refund as a negative Expense", async ({ page }) => {
 test("explains what to fix, in pt-BR", async ({ page }) => {
   await goToSignedIn(page, "/adicionar");
   const form = quickAdd(page);
-  await form.getByLabel("Valor").fill("10");
+  await typeAmount(form.getByLabel("Valor"), "1000");
   await form.getByRole("button", { name: "Salvar" }).click();
   await expect(form.getByText("Escolha uma categoria.")).toBeVisible();
 
@@ -87,13 +88,13 @@ test("explains what to fix, in pt-BR", async ({ page }) => {
   await form.getByLabel("Data").fill(daysAgo(-1));
   await form.getByRole("button", { name: "Salvar" }).click();
   await expect(form.getByText("A data não pode ser depois de hoje.")).toBeVisible();
-  await expect(form.getByLabel("Valor")).toHaveValue("10");
+  await expect(form.getByLabel("Valor")).toHaveValue("10,00");
 });
 
 test("clears after saving, and Desfazer removes the Transaction", async ({ page }) => {
   await goToSignedIn(page, "/adicionar");
   const form = quickAdd(page);
-  await form.getByLabel("Valor").fill("45,90");
+  await typeAmount(form.getByLabel("Valor"), "4590");
   await form.getByLabel("Categoria").selectOption("Mercado");
   await form.getByLabel("Descrição").fill("Feira");
   await form.getByRole("button", { name: "Salvar" }).click();
@@ -131,7 +132,7 @@ test("opens in a dialog from the home page on desktop", async ({ page }, testInf
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("form", { name: "Nova transação" })).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
-    await dialog.getByLabel("Valor").fill("12,00");
+    await typeAmount(dialog.getByLabel("Valor"), "1200");
     await dialog.getByLabel("Categoria").selectOption("Mercado");
     await dialog.getByRole("button", { name: "Salvar" }).click();
     await expect(page.getByText("Transação salva")).toBeVisible();
@@ -151,7 +152,7 @@ test("opens in a dialog from the home page on desktop", async ({ page }, testInf
 test("keeps what was typed when saving without a connection", async ({ page, context }) => {
   await goToSignedIn(page, "/adicionar");
   const form = quickAdd(page);
-  await form.getByLabel("Valor").fill("45,90");
+  await typeAmount(form.getByLabel("Valor"), "4590");
   await form.getByLabel("Categoria").selectOption("Mercado");
   await form.getByLabel("Descrição").fill("Feira");
 

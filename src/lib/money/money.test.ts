@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { type Centavos, formatBRL, formatTyped, parseBRL, sum } from "./money";
+import {
+  type Centavos,
+  deleteDigit,
+  formatBRL,
+  formatTyped,
+  parseBRL,
+  sum,
+  typeDigit,
+} from "./money";
 
 /** Intl uses non-breaking spaces; compare with plain spaces. */
 const plain = (s: string) => s.replace(/\s/g, " ");
@@ -58,5 +66,37 @@ describe("formatTyped", () => {
 
   it("reads back to the same amount", () => {
     expect(parseBRL(formatTyped(100_000_00))).toEqual({ ok: true, amount: 100_000_00 });
+  });
+});
+
+describe("typeDigit", () => {
+  it("fills the amount from the right, as on a bank app", () => {
+    const typed: string[] = [];
+    let amount: Centavos = 0;
+    for (const key of ["8", "0", "0"]) {
+      amount = typeDigit(amount, key);
+      typed.push(plain(formatBRL(amount)));
+    }
+    expect(typed).toEqual(["R$ 0,08", "R$ 0,80", "R$ 8,00"]);
+  });
+
+  it("ignores keys that aren't digits", () => {
+    const amount = ["1", ",", "5"].reduce(typeDigit, 0);
+    expect(plain(formatBRL(amount))).toBe("R$ 0,15");
+  });
+
+  it("stops taking digits at thirteen", () => {
+    const thirteen = "1234567890123".split("").reduce(typeDigit, 0);
+    expect(typeDigit(thirteen, "4")).toBe(1_234_567_890_123);
+  });
+});
+
+describe("deleteDigit", () => {
+  it("removes the last digit typed", () => {
+    expect(plain(formatBRL(deleteDigit(800)))).toBe("R$ 0,80");
+  });
+
+  it("leaves an empty amount at zero", () => {
+    expect(deleteDigit(0)).toBe(0);
   });
 });

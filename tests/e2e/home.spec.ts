@@ -11,6 +11,7 @@ import {
   resetLedger,
   seedOpeningBalance,
   seedTransaction,
+  typeAmount,
 } from "./helpers";
 
 test.beforeEach(resetLedger);
@@ -38,7 +39,7 @@ test("asks for the Opening balance before anything else", async ({ page }) => {
 test("shows the summary once the Opening balance is set", async ({ page }) => {
   await goToSignedIn(page, "/");
   const form = openingBalanceForm(page);
-  await form.getByLabel("Valor").fill("1.000,00");
+  await typeAmount(form.getByLabel("Valor"), "100000");
   await form.getByLabel("Data").fill(daysAgo(10));
   await form.getByRole("button", { name: "Salvar" }).click();
 
@@ -59,7 +60,7 @@ test("shows the summary once the Opening balance is set", async ({ page }) => {
 test("takes a negative Opening balance", async ({ page }) => {
   await goToSignedIn(page, "/");
   const form = openingBalanceForm(page);
-  await form.getByLabel("Valor").fill("250,00");
+  await typeAmount(form.getByLabel("Valor"), "25000");
   await form.getByLabel("Saldo negativo").check();
   await form.getByRole("button", { name: "Salvar" }).click();
 
@@ -69,7 +70,7 @@ test("takes a negative Opening balance", async ({ page }) => {
 test("rejects an Opening balance in the future", async ({ page }) => {
   await goToSignedIn(page, "/");
   const form = openingBalanceForm(page);
-  await form.getByLabel("Valor").fill("10");
+  await typeAmount(form.getByLabel("Valor"), "1000");
   await form.getByLabel("Data").fill(daysAgo(-1));
   await form.getByRole("button", { name: "Salvar" }).click();
   await expect(form.getByText("A data não pode ser depois de hoje.")).toBeVisible();
@@ -100,7 +101,7 @@ test("changes the Opening balance later", async ({ page }) => {
   await page.getByRole("button", { name: "Alterar saldo inicial" }).click();
   const form = page.getByRole("dialog").getByRole("form", { name: "Saldo inicial" });
   await expect(form.getByLabel("Valor")).toHaveValue("1.000,00");
-  await form.getByLabel("Valor").fill("1.200,00");
+  await typeAmount(form.getByLabel("Valor"), "120000");
   await form.getByRole("button", { name: "Salvar" }).click();
 
   await expect(page.getByRole("dialog")).toBeHidden();

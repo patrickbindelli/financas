@@ -16,6 +16,7 @@ import {
   signIn,
   storedAmount,
   users,
+  typeAmount,
 } from "./helpers";
 
 test.beforeEach(async () => {
@@ -169,7 +170,7 @@ test("edits the other Partner's Transaction", async ({ page, browser }) => {
   await expect(page).toHaveURL(new RegExp(`/transacoes/${id}$`));
   const form = page.getByRole("form", { name: "Editar transação" });
   await expect(form.getByLabel("Valor")).toHaveValue("50,00");
-  await form.getByLabel("Valor").fill("55,00");
+  await typeAmount(form.getByLabel("Valor"), "5500");
   await form.getByRole("button", { name: "Salvar" }).click();
 
   await expect(page).toHaveURL(/\/transacoes(\?|$)/);

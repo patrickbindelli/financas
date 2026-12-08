@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 
+import { AmountInput, type AmountValue, amountText } from "@/components/amount-input";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -15,7 +16,6 @@ import {
   today,
 } from "@/lib/dates/dates";
 import { messages } from "@/lib/messages";
-import { formatTyped } from "@/lib/money/money";
 import type {
   Earner,
   Transaction,
@@ -48,7 +48,7 @@ const isDate = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text);
 function initialValues(options: FormOptions, transaction?: Transaction, day = options.today) {
   return {
     kind: transaction?.kind ?? ("expense" as TransactionKind),
-    amount: transaction ? formatTyped(transaction.amount) : "",
+    amount: (transaction ? Math.abs(transaction.amount) : null) as AmountValue,
     refund: transaction ? transaction.kind === "expense" && transaction.amount < 0 : false,
     categoryId: transaction?.category?.id ?? "",
     earnerId: transaction?.earner?.id ?? options.partnerId,
@@ -129,7 +129,7 @@ export function TransactionForm({
     event.preventDefault();
     const input: TransactionInput = {
       kind: values.kind,
-      amount: values.amount,
+      amount: amountText(values.amount),
       refund: values.refund,
       date: values.date,
       period: values.period,
@@ -210,16 +210,15 @@ export function TransactionForm({
 
         <Field data-invalid={invalid("amount")}>
           <FieldLabel htmlFor={fieldId("amount")}>Valor</FieldLabel>
-          <Input
+          <AmountInput
             ref={amountRef}
             id={fieldId("amount")}
-            inputMode="decimal"
-            autoComplete="off"
             autoFocus
-            placeholder="0,00"
-            className="h-12 text-2xl md:text-2xl tabular-nums"
+            className="h-12 text-2xl"
             value={values.amount}
-            onChange={(e) => set("amount", e.target.value)}
+            onValueChange={(amount) => set("amount", amount)}
+            onPasteError={(error) => setFailure({ error, field: "amount" })}
+            negative={isExpense && values.refund}
             aria-invalid={invalid("amount")}
           />
           {errorFor("amount")}

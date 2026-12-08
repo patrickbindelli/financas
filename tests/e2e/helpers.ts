@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /** Users created by supabase/seed.sql. */
 export const users = {
@@ -131,4 +131,10 @@ export async function storedAmount(id: string) {
     .eq("id", id)
     .maybeSingle();
   return (data?.amount as number | undefined) ?? null;
+}
+
+/** Types an amount as a Partner does on the bank-style field: digits only, `4590` for R$ 45,90. */
+export async function typeAmount(field: Locator, digits: string) {
+  await field.clear();
+  await field.pressSequentially(digits);
 }
