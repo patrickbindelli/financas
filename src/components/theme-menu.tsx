@@ -35,7 +35,9 @@ export function ThemeMenu() {
       <DropdownMenuContent align="end" className="w-auto">
         <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
           {options.map(({ value, label }) => (
-            <DropdownMenuRadioItem key={value} value={value}>
+            // Base UI keeps radio menus open by default; an open menu blocks
+            // taps elsewhere on phones.
+            <DropdownMenuRadioItem key={value} value={value} closeOnClick>
               {label}
             </DropdownMenuRadioItem>
           ))}

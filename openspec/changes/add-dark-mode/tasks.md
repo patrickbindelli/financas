@@ -13,8 +13,8 @@
 
 ## 3. Control in the signed-in shell
 
-- [ ] 3.1 Add to `appearance.spec.ts`: after `goToSignedIn(page, "/")`, the "Tema" button is visible on both the desktop and mobile projects, and choosing "Escuro" there applies `dark`. Also add a test that choosing "Escuro" and then signing out leaves `/entrar` dark. Watch them fail
-- [ ] 3.2 In `src/app/(app)/layout.tsx`, render `<ThemeMenu />` beside `<SignOutButton />` in the `MainNav` footer and in the phone header. Verify that 3.1 passes and `shell.spec.ts` still passes
+- [x] 3.1 Add to `appearance.spec.ts`: after `goToSignedIn(page, "/")`, the "Tema" button is visible on both the desktop and mobile projects, and choosing "Escuro" there applies `dark`. Also add a test that choosing "Escuro" and then signing out leaves `/entrar` dark. Watch them fail
+- [x] 3.2 In `src/app/(app)/layout.tsx`, render `<ThemeMenu />` beside `<SignOutButton />` in the `MainNav` footer and in the phone header. Verify that 3.1 passes and `shell.spec.ts` still passes
 
 ## 4. Final checks
 

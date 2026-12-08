@@ -8,6 +8,8 @@ const dark = /\bdark\b/;
 async function chooseTheme(page: Page, option: "Claro" | "Escuro" | "Sistema") {
   await page.getByRole("button", { name: "Tema" }).click();
   await page.getByRole("menuitemradio", { name: option }).click();
+  // Choosing closes the menu; an open menu blocks taps elsewhere on phones.
+  await expect(page.getByRole("menu", { name: "Tema" })).toBeHidden();
 }
 
 async function expectChecked(page: Page, option: "Claro" | "Escuro" | "Sistema") {
