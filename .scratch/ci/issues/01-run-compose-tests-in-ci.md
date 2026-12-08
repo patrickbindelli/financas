@@ -1,6 +1,6 @@
 # Run the full test suite in CI
 
-Status: ready-for-agent
+Status: ready-for-human
 Category: enhancement
 
 Once `.scratch/local-compose-stack/issues/01-compose-stack-readme-and-setup.md` is done, a GitHub Actions workflow could run `docker compose run test` on every PR. Today only the pre-commit hook runs checks, and integration and e2e tests depend on someone remembering to run them.
@@ -41,10 +41,10 @@ Only the pre-commit hook runs checks automatically (lint, typecheck, unit tests)
 - The workflow job's name is the status check a person will mark as required, so keep it stable and descriptive.
 
 **Acceptance criteria:**
-- [ ] `pnpm test:all` runs the build, and `docker compose run --rm test` passes locally with it.
-- [ ] The workflow file exists, triggers on PRs into `main` and pushes to `main`, and runs the steps above.
-- [ ] The workflow's commands, run by hand locally in the same order (CLI `start` with the exclusions, image build, `docker compose run --rm test`), pass.
-- [ ] The setup docs describe the CI check and the person-only steps below.
+- [x] `pnpm test:all` runs the build, and `docker compose run --rm test` passes locally with it.
+- [x] The workflow file exists, triggers on PRs into `main` and pushes to `main`, and runs the steps above.
+- [x] The workflow's commands, run by hand locally in the same order (CLI `start` with the exclusions, image build, `docker compose run --rm test`), pass.
+- [x] The setup docs describe the CI check and the person-only steps below.
 - [ ] *(Ticked by a person after the repo is on GitHub)* A run on GitHub passes, and a deliberately broken check makes it fail.
 
 **Person-only steps (not for the agent):**
@@ -57,3 +57,5 @@ Only the pre-commit hook runs checks automatically (lint, typecheck, unit tests)
 - Changing what the pre-commit hook runs.
 
 **2026-12-08, found while building the sign-in fix.** `docker compose run --rm test` used to fail at the e2e step whenever `app` was running, because both used the `next_cache` volume and Next 16 refuses a second `next dev` in one `.next`. Fixed in the retro: `test` now has its own `next_cache_test` volume. When this issue adds `pnpm build` to `test:all`, the build and the e2e dev server on :3100 still share the test container's `.next`, so check that case as the brief says.
+
+**2026-12-08, built.** `test:all` runs `pnpm build` before the e2e tests. Next 16 writes `next dev` output to `.next/dev`, so the build and the :3100 e2e server don't collide. `.github/workflows/ci.yml` has one job, **Checks**. Run by hand locally in the workflow's order (CLI `start` with the exclusions, `docker compose build`, `docker compose run --rm test`), everything passed, including all 94 e2e tests. The workflow adds one step that couldn't be tested locally: on the runner, the checkout belongs to uid 1001 and the container's `node` user is uid 1000, so the workflow runs `chmod -R a+rwX .` first. The first run on GitHub is what proves it. The repo now has `origin` on GitHub. What's left is a person's: push, watch the first run, break a check on purpose, then set the branch protection that `docs/setup.md` › CI describes.
