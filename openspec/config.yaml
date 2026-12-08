@@ -8,6 +8,10 @@ context: |
   Check docs/adr/ for relevant decisions and call out any conflict explicitly.
   Workflow conventions: docs/agents/workflow.md.
 
+rules:
+  tasks:
+    - Each group's first task writes the test for the acceptance criterion that group delivers, so it goes red before the code that satisfies it.
+
 # Per-artifact rules (optional)
 # Add custom rules for specific artifacts.
 # Example:

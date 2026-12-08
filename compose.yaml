@@ -28,8 +28,15 @@ services:
     profiles: [test]
     environment:
       CI: "1"
+    volumes:
+      - .:/app
+      - node_modules:/app/node_modules
+      # Its own Next cache: Next refuses a second `next dev` in a .next that
+      # a running `app` already uses, which broke the e2e step.
+      - next_cache_test:/app/.next
     command: sh -c "pnpm install --frozen-lockfile && pnpm test:all"
 
 volumes:
   node_modules:
   next_cache:
+  next_cache_test:

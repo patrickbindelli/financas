@@ -46,3 +46,6 @@ next-env.d.ts
 /test-results/
 /playwright-report/
 /playwright/.cache/
+
+# Written by the Next.js CLI; Claude Code reads CLAUDE.md instead.
+AGENTS.md

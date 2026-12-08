@@ -26,6 +26,22 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  {
+    files: ["**/*.test.ts", "tests/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@/lib/messages",
+              message: "Assert the pt-BR text itself, so the test also checks what the Partner reads.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:
