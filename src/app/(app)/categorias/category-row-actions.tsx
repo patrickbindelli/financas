@@ -1,15 +1,22 @@
 "use client";
 
-import { Archive, ArchiveRestore, Pencil } from "lucide-react";
+import { Archive, ArchiveRestore, Ellipsis, Pencil } from "lucide-react";
 import { useTransition } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { Category } from "@/lib/categories/categories";
 
 import { archiveCategoryAction, restoreCategoryAction } from "./actions";
 import { CategoryDialog } from "./category-dialog";
 
+/** Edit on the row; archiving and restoring, used rarely, behind "⋯". */
 export function CategoryRowActions({ category }: { category: Category }) {
   const [pending, startTransition] = useTransition();
   const archived = category.archivedAt !== null;
@@ -21,46 +28,42 @@ export function CategoryRowActions({ category }: { category: Category }) {
     });
 
   return (
-    <div className="flex justify-end gap-1">
+    <div className="flex shrink-0 justify-end gap-1">
       {!archived && (
         <CategoryDialog
           category={category}
           trigger={
-            <Button variant="ghost" size="sm" aria-label="Editar">
+            <Button variant="ghost" size="icon-sm" aria-label="Editar" title="Editar">
               <Pencil />
-              <span className="hidden sm:inline">Editar</span>
             </Button>
           }
         />
       )}
-      {archived ? (
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label="Restaurar"
-          disabled={pending}
-          onClick={() => run(restoreCategoryAction)}
-        >
-          <ArchiveRestore />
-          <span className="hidden sm:inline">Restaurar</span>
-        </Button>
-      ) : (
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label="Arquivar"
-          disabled={pending || category.isCardBill}
-          title={
-            category.isCardBill
-              ? "A categoria do cartão de crédito não pode ser arquivada."
-              : undefined
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button variant="ghost" size="icon-sm" aria-label="Mais ações" disabled={pending} />
           }
-          onClick={() => run(archiveCategoryAction)}
         >
-          <Archive />
-          <span className="hidden sm:inline">Arquivar</span>
-        </Button>
-      )}
+          <Ellipsis />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-auto">
+          {archived ? (
+            <DropdownMenuItem onClick={() => run(restoreCategoryAction)}>
+              <ArchiveRestore />
+              Restaurar
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem
+              disabled={category.isCardBill}
+              onClick={() => run(archiveCategoryAction)}
+            >
+              <Archive />
+              Arquivar
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

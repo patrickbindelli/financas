@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { type CalendarDate, periodOf, shiftPeriod, today } from "@/lib/dates/dates";
+import { spenderOf } from "@/lib/transactions/display";
 import { setOpeningBalance } from "@/lib/opening-balance/opening-balance";
 import {
   categoriesByUse,
@@ -9,6 +10,7 @@ import {
   deleteTransaction,
   getTotals,
   getTransaction,
+  listPartners,
   listPeriod,
   type TransactionInput,
   updateTransaction,
@@ -188,6 +190,48 @@ describe("createTransaction", () => {
         error: "Algo deu errado. Tente novamente.",
       });
     });
+  });
+});
+
+describe("the Spender and the Recorder", () => {
+  it("saves an Expense's Spender without changing any total", async () => {
+    const period = periodOf(daysAgo(1));
+    const before = await getTotals(ana, period);
+    const id = await created(expense({ spenderId: partnerIds.partnerB }));
+    const saved = (await getTransaction(ana, id))!;
+    expect(spenderOf(saved)).toMatchObject({ id: partnerIds.partnerB, name: "Bruno" });
+    expect((await getTotals(ana, period)).expenses - before.expenses).toBe(4590);
+  });
+
+  it("saves an Expense with no Spender as the couple's", async () => {
+    const id = await created(expense({ spenderId: "" }));
+    expect(spenderOf((await getTransaction(ana, id))!)).toBe("couple");
+  });
+
+  it("ignores a Spender on an Income", async () => {
+    const id = await created(income({ spenderId: partnerIds.partnerA }));
+    expect(spenderOf((await getTransaction(ana, id))!)).toBeNull();
+  });
+
+  it("changes the Spender on an update", async () => {
+    const id = await created(expense({ spenderId: partnerIds.partnerA }));
+    await updateTransaction(bruno, id, expense({ spenderId: "" }));
+    expect(spenderOf((await getTransaction(ana, id))!)).toBe("couple");
+  });
+
+  it("reads who recorded it, whoever the Earner is", async () => {
+    const result = await createTransaction(ana, income({ earnerId: partnerIds.partnerB }));
+    if (!result.ok) throw new Error(result.error);
+    const listed = (await listPeriod(bruno, result.period)).find((t) => t.id === result.id)!;
+    expect(listed.recorder).toMatchObject({ id: partnerIds.partnerA, name: "Ana" });
+    expect(listed.earner).toMatchObject({ id: partnerIds.partnerB, name: "Bruno" });
+  });
+
+  it("lists both Partners with their avatar colours", async () => {
+    expect(await listPartners(ana)).toEqual([
+      { id: partnerIds.partnerA, name: "Ana", avatarColor: "teal" },
+      { id: partnerIds.partnerB, name: "Bruno", avatarColor: "amber" },
+    ]);
   });
 });
 

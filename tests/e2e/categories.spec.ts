@@ -6,21 +6,31 @@ test.afterEach(deleteTestCategories);
 
 const section = (page: Page, name: string) =>
   page.getByRole("region", { name });
-/** The table row for a Category, within the whole page or one section. */
-const row = (scope: Page | Locator, name: string) => {
-  // A `has` locator is matched inside each row, so it must start from the page.
-  const page = "page" in scope ? scope.page() : scope;
-  return scope
-    .getByRole("row")
-    .filter({ has: page.getByRole("cell", { name, exact: true }) });
-};
+/** The list item for a Category, within the whole page or one section. */
+const row = (scope: Page | Locator, name: string) =>
+  scope.getByRole("listitem", { name, exact: true });
 
-async function createCategory(page: Page, name: string, kind: "Fixa" | "Variável") {
+async function createCategory(
+  page: Page,
+  name: string,
+  kind: "Fixa" | "Variável",
+  look?: { color: string; icon: string },
+) {
   await page.getByRole("button", { name: "Nova categoria" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Nome").fill(name);
   await dialog.getByLabel(kind, { exact: true }).check();
+  if (look) {
+    await dialog.getByRole("radio", { name: look.color, exact: true }).check();
+    await dialog.getByRole("radio", { name: look.icon, exact: true }).check();
+  }
   await dialog.getByRole("button", { name: "Salvar" }).click();
+}
+
+/** Opens a Category's "⋯" menu and returns the item asked for. */
+async function menuItem(page: Page, category: string, item: string) {
+  await row(page, category).getByRole("button", { name: "Mais ações" }).click();
+  return page.getByRole("menuitem", { name: item });
 }
 
 async function editCategory(page: Page, current: string) {
@@ -32,15 +42,19 @@ test.beforeEach(async ({ page }) => {
   await goToSignedIn(page, "/categorias");
 });
 
-test("lists the active Categories grouped by Kind", async ({ page }) => {
-  await expect(row(section(page, "Fixas"), "Moradia")).toBeVisible();
-  await expect(row(section(page, "Variáveis"), "Mercado")).toBeVisible();
+test("lists the active Categories with their Kind", async ({ page }) => {
+  await expect(row(section(page, "Ativas"), "Moradia")).toContainText("Fixa");
+  await expect(row(section(page, "Ativas"), "Mercado")).toContainText("Variável");
 });
 
-test("creates a Category", async ({ page }) => {
-  await createCategory(page, "Teste Pets", "Variável");
+test("creates a Category with a colour and an icon", async ({ page }) => {
+  await createCategory(page, "Teste Pets", "Variável", { color: "Laranja", icon: "Pata" });
   await expect(page.getByRole("dialog")).toBeHidden();
-  await expect(row(section(page, "Variáveis"), "Teste Pets")).toBeVisible();
+  await expect(row(section(page, "Ativas"), "Teste Pets")).toContainText("Variável");
+
+  const dialog = await editCategory(page, "Teste Pets");
+  await expect(dialog.getByRole("radio", { name: "Laranja", exact: true })).toBeChecked();
+  await expect(dialog.getByRole("radio", { name: "Pata", exact: true })).toBeChecked();
 });
 
 test("refuses a name already in use", async ({ page }) => {
@@ -59,26 +73,22 @@ test("renames a Category and changes its Kind", async ({ page }) => {
   await dialog.getByLabel("Fixa", { exact: true }).check();
   await dialog.getByRole("button", { name: "Salvar" }).click();
 
-  await expect(
-    row(section(page, "Fixas"), "Teste Lazer e viagens"),
-  ).toBeVisible();
+  await expect(row(section(page, "Ativas"), "Teste Lazer e viagens")).toContainText("Fixa");
 });
 
 test("archives and restores a Category", async ({ page }) => {
   await createCategory(page, "Teste Educação", "Fixa");
-  await row(page, "Teste Educação").getByRole("button", { name: "Arquivar" }).click();
-  await expect(
-    row(section(page, "Arquivadas"), "Teste Educação"),
-  ).toBeVisible();
-  await expect(row(section(page, "Fixas"), "Teste Educação")).toHaveCount(0);
+  await (await menuItem(page, "Teste Educação", "Arquivar")).click();
+  await expect(row(section(page, "Arquivadas"), "Teste Educação")).toBeVisible();
+  await expect(row(section(page, "Ativas"), "Teste Educação")).toHaveCount(0);
 
-  await row(page, "Teste Educação").getByRole("button", { name: "Restaurar" }).click();
-  await expect(row(section(page, "Fixas"), "Teste Educação")).toBeVisible();
+  await (await menuItem(page, "Teste Educação", "Restaurar")).click();
+  await expect(row(section(page, "Ativas"), "Teste Educação")).toContainText("Fixa");
 });
 
 test("protects the Card bill Category", async ({ page }) => {
-  const card = row(page, "Cartão de crédito");
-  await expect(card.getByRole("button", { name: "Arquivar" })).toBeDisabled();
+  await expect(await menuItem(page, "Cartão de crédito", "Arquivar")).toBeDisabled();
+  await page.keyboard.press("Escape");
 
   const dialog = await editCategory(page, "Cartão de crédito");
   await expect(dialog.getByLabel("Fixa", { exact: true })).toBeDisabled();
@@ -95,6 +105,6 @@ test("both Partners see the same Categories", async ({ page, browser }) => {
   const bruno = await brunoDevice.newPage();
   await bruno.goto("/categorias");
   await signIn(bruno, users.partnerB);
-  await expect(row(section(bruno, "Fixas"), "Teste Compartilhada")).toBeVisible();
+  await expect(row(section(bruno, "Ativas"), "Teste Compartilhada")).toBeVisible();
   await brunoDevice.close();
 });

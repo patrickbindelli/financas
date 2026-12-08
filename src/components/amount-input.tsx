@@ -21,6 +21,13 @@ export const amountText = (value: AmountValue) => (value === null ? "" : formatT
 
 const MAX_DIGITS = 13;
 
+const TEXT_INSERTS = new Set([
+  "insertText",
+  "insertReplacementText",
+  "insertCompositionText",
+  "insertFromDrop",
+]);
+
 /**
  * Bank-style amount entry: digits fill from the right, deleting removes the
  * last one, and a pasted amount is read the Brazilian way. `negative` shows
@@ -60,7 +67,8 @@ export function AmountInput({
 
     const onBeforeInput = (event: InputEvent) => {
       const { value, onValueChange } = latest.current;
-      if (event.inputType.startsWith("insert") && event.inputType !== "insertFromPaste") {
+      // Text only: Enter ("insertLineBreak") must still submit the form.
+      if (TEXT_INSERTS.has(event.inputType)) {
         event.preventDefault();
         const digits = (event.data ?? "").replace(/\D/g, "");
         if (!digits) return;

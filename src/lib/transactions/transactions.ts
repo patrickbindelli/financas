@@ -12,8 +12,16 @@ import { messages } from "@/lib/messages";
 import type { Centavos } from "@/lib/money/money";
 import { type Failure, firstIssue, pastDate, typedAmount } from "@/lib/validation";
 
+import type { DescriptionSuggestion } from "./display";
+
 export const TRANSACTION_KINDS = ["income", "expense"] as const;
 export type TransactionKind = (typeof TRANSACTION_KINDS)[number];
+
+export const AVATAR_COLORS = ["teal", "amber"] as const;
+export type AvatarColor = (typeof AVATAR_COLORS)[number];
+
+/** One of the two Partners, with the avatar colour they always appear in. */
+export type Partner = { id: string; name: string; avatarColor: AvatarColor };
 
 export type Transaction = {
   id: string;
@@ -23,9 +31,16 @@ export type Transaction = {
   date: CalendarDate;
   period: Period;
   description: string | null;
-  category: { id: string; name: string; archived: boolean } | null;
-  earner: { id: string; name: string } | null;
+  category: Pick<Category, "id" | "name" | "color" | "icon"> & { archived: boolean } | null;
+  earner: Partner | null;
+  /** Read it through `spenderOf`: null on an Expense means the couple. */
+  spender: Partner | null;
+  /** The Recorder: who recorded it in the app. */
+  recorder: Partner;
 };
+
+/** Whom an Expense is attributed to: a Partner or the couple ("Casal"). */
+export type Spender = Partner | "couple";
 
 /** What the form sends, as typed. */
 export type TransactionInput = {
@@ -43,6 +58,8 @@ export type TransactionInput = {
   description?: string;
   categoryId?: string;
   earnerId?: string;
+  /** An Expense's Spender: a Partner's id, or empty for the couple. Ignored for an Income. */
+  spenderId?: string;
 };
 
 export type TransactionField = keyof TransactionInput;
@@ -53,7 +70,7 @@ export type TransactionResult =
 
 export type Totals = { income: Centavos; expenses: Centavos; leftover: Centavos };
 
-export type Earner = { id: string; name: string };
+type PartnerRow = { user_id: string; display_name: string; avatar_color: AvatarColor };
 
 type Row = {
   id: string;
@@ -62,14 +79,31 @@ type Row = {
   date: string;
   period: string;
   description: string | null;
-  category: { id: string; name: string; archived_at: string | null } | null;
-  earner: { user_id: string; display_name: string } | null;
+  category: {
+    id: string;
+    name: string;
+    archived_at: string | null;
+    color: Category["color"];
+    icon: Category["icon"];
+  } | null;
+  earner: PartnerRow | null;
+  spender: PartnerRow | null;
+  recorder: PartnerRow;
 };
 
+const PARTNER_COLUMNS = "user_id, display_name, avatar_color";
 const COLUMNS =
   "id, kind, amount, date, period, description, " +
-  "category:categories(id, name, archived_at), " +
-  "earner:partners!earner_id(user_id, display_name)";
+  "category:categories(id, name, archived_at, color, icon), " +
+  `earner:partners!earner_id(${PARTNER_COLUMNS}), ` +
+  `spender:partners!spender_id(${PARTNER_COLUMNS}), ` +
+  `recorder:partners!created_by(${PARTNER_COLUMNS})`;
+
+const toPartner = (row: PartnerRow): Partner => ({
+  id: row.user_id,
+  name: row.display_name,
+  avatarColor: row.avatar_color,
+});
 
 const toTransaction = (row: Row): Transaction => ({
   id: row.id,
@@ -81,9 +115,13 @@ const toTransaction = (row: Row): Transaction => ({
   category: row.category && {
     id: row.category.id,
     name: row.category.name,
+    color: row.category.color,
+    icon: row.category.icon,
     archived: row.category.archived_at !== null,
   },
-  earner: row.earner && { id: row.earner.user_id, name: row.earner.display_name },
+  earner: row.earner && toPartner(row.earner),
+  spender: row.spender && toPartner(row.spender),
+  recorder: toPartner(row.recorder),
 });
 
 const emptyAsUndefined = (value: unknown) =>
@@ -101,6 +139,7 @@ const input = z.object({
   description: z.string().trim().max(200, messages.descriptionTooLong).optional(),
   categoryId: z.preprocess(emptyAsUndefined, z.string().optional()),
   earnerId: z.preprocess(emptyAsUndefined, z.string().optional()),
+  spenderId: z.preprocess(emptyAsUndefined, z.string().optional()),
 });
 
 const fail = (error: string, field?: TransactionField): Failure<TransactionField> => ({
@@ -133,6 +172,8 @@ function toRow(values: TransactionInput) {
       description: v.description || null,
       category_id: isExpense ? v.categoryId : null,
       earner_id: isExpense ? null : v.earnerId,
+      // Null on an Expense is the couple.
+      spender_id: isExpense ? (v.spenderId ?? null) : null,
     },
   };
 }
@@ -238,9 +279,18 @@ export async function categoriesByUse(db: SupabaseClient): Promise<Category[]> {
   const [categories, use] = await Promise.all([
     db
       .from("categories")
-      .select("id, name, kind, is_card_bill")
+      .select("id, name, kind, is_card_bill, color, icon")
       .is("archived_at", null)
-      .returns<{ id: string; name: string; kind: Category["kind"]; is_card_bill: boolean }[]>(),
+      .returns<
+        {
+          id: string;
+          name: string;
+          kind: Category["kind"];
+          is_card_bill: boolean;
+          color: Category["color"];
+          icon: Category["icon"];
+        }[]
+      >(),
     db.from("category_use").select("category_id, uses").returns<{ category_id: string; uses: number }[]>(),
   ]);
   if (categories.error) throw categories.error;
@@ -254,6 +304,8 @@ export async function categoriesByUse(db: SupabaseClient): Promise<Category[]> {
       kind: row.kind,
       isCardBill: row.is_card_bill,
       archivedAt: null,
+      color: row.color,
+      icon: row.icon,
     }))
     .sort(
       (a, b) =>
@@ -261,13 +313,64 @@ export async function categoriesByUse(db: SupabaseClient): Promise<Category[]> {
     );
 }
 
-/** Both Partners, who can be an Income's Earner. */
-export async function listEarners(db: SupabaseClient): Promise<Earner[]> {
+/** Both Partners, by name: the Earners and Spenders to choose from. */
+export async function listPartners(db: SupabaseClient): Promise<Partner[]> {
   const { data, error } = await db
     .from("partners")
-    .select("user_id, display_name")
+    .select(PARTNER_COLUMNS)
     .order("display_name")
-    .returns<{ user_id: string; display_name: string }[]>();
+    .returns<PartnerRow[]>();
   if (error) throw error;
-  return data.map((p) => ({ id: p.user_id, name: p.display_name }));
+  return data.map(toPartner);
+}
+
+/** A Category as listed beside its spending. */
+export type SpendingCategory = Pick<Category, "id" | "name" | "color" | "icon"> & {
+  archived: boolean;
+};
+
+/** A Period's spending in each Category with Expenses, in no particular order. */
+export async function getSpendingByCategory(
+  db: SupabaseClient,
+  period: Period,
+): Promise<{ category: SpendingCategory; amount: Centavos }[]> {
+  const { data, error } = await db
+    .from("category_spending")
+    .select("amount, category:categories(id, name, color, icon, archived_at)")
+    .eq("period", period)
+    .returns<
+      {
+        amount: number;
+        category: {
+          id: string;
+          name: string;
+          color: Category["color"];
+          icon: Category["icon"];
+          archived_at: string | null;
+        };
+      }[]
+    >();
+  if (error) throw error;
+  return data.map(({ amount, category }) => ({
+    amount,
+    category: {
+      id: category.id,
+      name: category.name,
+      color: category.color,
+      icon: category.icon,
+      archived: category.archived_at !== null,
+    },
+  }));
+}
+
+/** Past Expense descriptions with the Category each was last used with, latest first. */
+export async function listDescriptionSuggestions(
+  db: SupabaseClient,
+): Promise<DescriptionSuggestion[]> {
+  const { data, error } = await db
+    .from("description_suggestions")
+    .select("description, category_id")
+    .returns<{ description: string; category_id: string }[]>();
+  if (error) throw error;
+  return data.map((row) => ({ description: row.description, categoryId: row.category_id }));
 }

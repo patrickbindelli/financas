@@ -1,34 +1,31 @@
 "use client";
 
-import { useState } from "react";
-
-import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import type { CalendarDate } from "@/lib/dates/dates";
 import type { OpeningBalance } from "@/lib/opening-balance/opening-balance";
 
 import { OpeningBalanceForm } from "./opening-balance-form";
 
+/** Changes the Opening balance. Opened by its caller. */
 export function OpeningBalanceDialog({
   initial,
   today,
+  open,
+  onOpenChange,
 }: {
   initial: OpeningBalance;
   today: CalendarDate;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button variant="link" size="sm" className="h-auto p-0" />}>
-        Alterar saldo inicial
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Saldo inicial</DialogTitle>
@@ -37,7 +34,7 @@ export function OpeningBalanceDialog({
           </DialogDescription>
         </DialogHeader>
         {open && (
-          <OpeningBalanceForm initial={initial} today={today} onSaved={() => setOpen(false)} />
+          <OpeningBalanceForm initial={initial} today={today} onSaved={() => onOpenChange(false)} />
         )}
       </DialogContent>
     </Dialog>

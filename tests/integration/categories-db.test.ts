@@ -2,6 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import {
+  CARD_BILL_APPEARANCE,
+  CATEGORY_COLORS,
+  CATEGORY_ICON_KEYS,
+  DEFAULT_APPEARANCE,
+  NEUTRAL_APPEARANCE,
+} from "@/lib/categories/appearance";
+
+import {
   anonymousClient,
   deleteTestCategories,
   signedInClient,
@@ -64,6 +72,55 @@ describe("default Categories", () => {
       .select("name")
       .eq("is_card_bill", true);
     expect(data).toEqual([{ name: "Cartão de crédito" }]);
+  });
+});
+
+describe("Category colour and icon", () => {
+  it("gives each default Category its own colour and icon", async () => {
+    const { data } = await partner
+      .from("categories")
+      .select("name, is_card_bill, color, icon")
+      .not("name", "ilike", `${TEST_PREFIX}%`);
+    const expected = data!.map((c) => ({
+      name: c.name,
+      ...(c.is_card_bill ? CARD_BILL_APPEARANCE : DEFAULT_APPEARANCE[c.name]),
+    }));
+    expect(data!.map(({ name, color, icon }) => ({ name, color, icon }))).toEqual(expected);
+    expect(data!.find((c) => c.name === "Cartão de crédito")?.icon).toBe("credit-card");
+  });
+
+  it("gives a Category with no default namesake the neutral colour and generic icon", async () => {
+    const { data } = await partner
+      .from("categories")
+      .insert({ name: `${TEST_PREFIX} Pets`, kind: "variable" })
+      .select("color, icon")
+      .single();
+    expect(data).toEqual({ color: NEUTRAL_APPEARANCE.color, icon: NEUTRAL_APPEARANCE.icon });
+    expect(NEUTRAL_APPEARANCE).toEqual({ color: "slate", icon: "tag" });
+  });
+
+  it.each(CATEGORY_COLORS)("accepts the colour %s", async (color) => {
+    const { error } = await partner
+      .from("categories")
+      .insert({ name: `${TEST_PREFIX} Cor ${color}`, kind: "variable", color });
+    expect(error).toBeNull();
+  });
+
+  it.each(CATEGORY_ICON_KEYS)("accepts the icon %s", async (icon) => {
+    const { error } = await partner
+      .from("categories")
+      .insert({ name: `${TEST_PREFIX} Ícone ${icon}`, kind: "variable", icon });
+    expect(error).toBeNull();
+  });
+
+  it.each([
+    ["color", "chartreuse"],
+    ["icon", "rocket-ship-of-doom"],
+  ])("rejects an unknown %s", async (column, value) => {
+    const { error } = await partner
+      .from("categories")
+      .insert({ name: `${TEST_PREFIX} Desconhecida`, kind: "variable", [column]: value });
+    expect(error?.code).toBe("23514");
   });
 });
 

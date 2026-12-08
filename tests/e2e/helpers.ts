@@ -78,6 +78,8 @@ export async function seedTransaction(row: {
   description?: string;
   category_id?: string;
   earner_id?: string;
+  /** An Expense's Spender; none means the couple. */
+  spender_id?: string;
   created_by?: string;
 }) {
   const { data, error } = await (await admin())
@@ -137,4 +139,12 @@ export async function storedAmount(id: string) {
 export async function typeAmount(field: Locator, digits: string) {
   await field.clear();
   await field.pressSequentially(digits);
+}
+
+/** Picks a Category in a form's Category field by typing its name and choosing it. */
+export async function chooseCategory(form: Locator, name: string) {
+  const field = form.getByLabel("Categoria", { exact: true });
+  await field.fill(name);
+  await form.page().getByRole("option", { name, exact: true }).click();
+  await expect(field).toHaveValue(name);
 }

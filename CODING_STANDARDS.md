@@ -60,4 +60,4 @@ The indigo `primary` is the only accent: primary actions, the current navigation
 
 ## Categories are chips
 
-Wherever a Category is shown (a row, a picker, a filter, a summary), render it with `CategoryChip`, which carries its colour, icon and name.
+Wherever a Category is shown (next to a Transaction, in a picker, in a list or a summary), render it with `CategoryChip`, which carries its colour, icon and name. A native `<select>` used as a list filter is the one exception: it can only hold text.

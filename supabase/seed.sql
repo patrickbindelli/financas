@@ -36,6 +36,6 @@ end $$;
 
 -- Ana and Bruno are the Partners. "estranho" has an account but is not a
 -- Partner, to prove that having an account is not enough.
-insert into public.partners (user_id, display_name) values
-  ('00000000-0000-4000-8000-00000000000a', 'Ana'),
-  ('00000000-0000-4000-8000-00000000000b', 'Bruno');
+insert into public.partners (user_id, display_name, avatar_color) values
+  ('00000000-0000-4000-8000-00000000000a', 'Ana', 'teal'),
+  ('00000000-0000-4000-8000-00000000000b', 'Bruno', 'amber');

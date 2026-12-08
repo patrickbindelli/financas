@@ -1,20 +1,16 @@
 import { useId } from "react";
 
-import { formatBRL } from "@/lib/money/money";
+import { SignedAmount } from "@/components/signed-amount";
 import type { Totals } from "@/lib/transactions/transactions";
 import { cn } from "@/lib/utils";
 
 /** A Period's Income, Expenses and Leftover. Each amount is labelled by its name. */
-export function PeriodTotals({ totals }: { totals: Totals }) {
+export function PeriodTotals({ totals, className }: { totals: Totals; className?: string }) {
   return (
-    <dl className="grid grid-cols-3 gap-2">
-      <Total label="Receitas" amount={totals.income} />
-      <Total label="Despesas" amount={totals.expenses} />
-      <Total
-        label="Sobra"
-        amount={totals.leftover}
-        className={totals.leftover < 0 ? "text-destructive" : undefined}
-      />
+    <dl className={cn("grid grid-cols-3 gap-2", className)}>
+      <Total label="Receitas" amount={totals.income} kind="plain" />
+      <Total label="Despesas" amount={totals.expenses} kind="plain" />
+      <Total label="Sobra" amount={totals.leftover} kind="balance" />
     </dl>
   );
 }
@@ -22,11 +18,11 @@ export function PeriodTotals({ totals }: { totals: Totals }) {
 function Total({
   label,
   amount,
-  className,
+  kind,
 }: {
   label: string;
   amount: number;
-  className?: string;
+  kind: "plain" | "balance";
 }) {
   const id = useId();
   return (
@@ -34,11 +30,8 @@ function Total({
       <dt id={id} className="text-xs text-muted-foreground">
         {label}
       </dt>
-      <dd
-        aria-labelledby={id}
-        className={cn("font-medium tabular-nums text-sm sm:text-base", className)}
-      >
-        {formatBRL(amount)}
+      <dd aria-labelledby={id} className="text-sm font-medium sm:text-base">
+        <SignedAmount amount={amount} kind={kind} />
       </dd>
     </div>
   );

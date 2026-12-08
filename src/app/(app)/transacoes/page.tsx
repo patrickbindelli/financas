@@ -10,14 +10,20 @@ import {
 } from "@/lib/dates/dates";
 import { getOpeningBalance } from "@/lib/opening-balance/opening-balance";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { getTotals, listEarners, listPeriod } from "@/lib/transactions/transactions";
+import {
+  getSpendingByCategory,
+  getTotals,
+  listPartners,
+  listPeriod,
+} from "@/lib/transactions/transactions";
 
 import { OpeningBalanceSetup } from "../_opening-balance/opening-balance-setup";
+import { loadFormOptions } from "../_transactions/options";
 import { PeriodBrowser } from "./period-browser";
 
 export default function TransactionsPage({ searchParams }: PageProps<"/transacoes">) {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 p-4 md:p-6">
+    <main className="flex w-full flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8">
       <h1 className="text-2xl font-semibold">Transações</h1>
       <Suspense fallback={<p className="text-muted-foreground">Carregando…</p>}>
         <PeriodView searchParams={searchParams} />
@@ -48,12 +54,16 @@ async function PeriodView({
   const asked = parsePeriod(periodo) ?? currentPeriod();
   const period = asked < first ? first : asked > last ? last : asked;
 
-  const [transactions, totals, categories, earners] = await Promise.all([
+  const [transactions, totals, spending, categories, partners, options] = await Promise.all([
     listPeriod(db, period),
     getTotals(db, period),
+    getSpendingByCategory(db, period),
     listCategories(db),
-    listEarners(db),
+    listPartners(db),
+    loadFormOptions(db),
   ]);
+  // Every Transaction comes after the Opening balance, so options exist when it does.
+  if (!options) return <OpeningBalanceSetup today={today()} />;
 
   return (
     <PeriodBrowser
@@ -61,12 +71,14 @@ async function PeriodView({
       previous={period > first ? shiftPeriod(period, -1) : null}
       next={period < last ? shiftPeriod(period, 1) : null}
       totals={totals}
+      spending={spending}
       transactions={transactions}
       categories={[...categories.active, ...categories.archived].map((c) => ({
         id: c.id,
         name: c.archivedAt ? `${c.name} (arquivada)` : c.name,
       }))}
-      earners={earners}
+      partners={partners}
+      options={options}
     />
   );
 }

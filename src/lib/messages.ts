@@ -16,6 +16,8 @@ export const messages = {
   amountTooPrecise: "Use no máximo duas casas decimais.",
   dateInvalid: "Data inválida. Use dd/mm/aaaa.",
   categoryNameRequired: "Informe um nome para a categoria.",
+  categoryColorRequired: "Escolha uma cor.",
+  categoryIconRequired: "Escolha um ícone.",
   categoryNameInUse: "Já existe uma categoria ativa com esse nome.",
   categoryRestoreNameClash:
     "Já existe uma categoria ativa com esse nome. Renomeie-a antes de restaurar esta.",

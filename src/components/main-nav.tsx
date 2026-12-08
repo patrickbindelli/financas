@@ -57,7 +57,8 @@ function NavLink({ href, label, icon: Icon, active }: NavItem & { active: boolea
       aria-current={active ? "page" : undefined}
       className={cn(
         "flex flex-1 flex-col items-center gap-1 py-2 text-xs text-muted-foreground md:flex-none md:flex-row md:gap-2 md:rounded-md md:px-2 md:text-sm",
-        active && "text-foreground md:bg-muted",
+        // The accent marks where you are.
+        active && "font-medium text-primary md:bg-primary/10",
       )}
     >
       <Icon className="size-5 md:size-4" />
