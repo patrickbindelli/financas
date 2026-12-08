@@ -26,7 +26,7 @@
 
 - [x] 4.1 Add Supabase server and browser clients via `@supabase/ssr`, plus middleware that refreshes the session and redirects signed-out visitors to `/entrar?next=<path>`. Verify with an e2e test: a signed-out visit to `/categorias` lands on `/entrar`, and after signing in it returns to `/categorias`
 - [x] 4.2 Build the `/entrar` sign-in page, with no sign-up link. Show the generic "E-mail ou senha incorretos" error for a wrong email and for a wrong password. Verify with e2e tests for correct credentials, an unknown email and a wrong password
-- [ ] 4.3 Add sign-out ("Sair"). Verify with an e2e test that signing out lands on `/entrar` and protected pages redirect again
+- [x] 4.3 Add sign-out ("Sair"). Verify with an e2e test that signing out lands on `/entrar` and protected pages redirect again
 - [x] 4.4 Add password recovery (`/recuperar-senha` request form and `/redefinir-senha` set-password page) with a neutral confirmation message. Verify with an e2e test that uses the local Supabase mail catcher (Inbucket/Mailpit) to follow the link and sign in with the new password
 - [x] 4.5 Verify session persistence with an e2e test: reuse the saved storage state in a new browser context and land in the app without signing in
 
