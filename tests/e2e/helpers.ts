@@ -103,3 +103,32 @@ export function brl(text: string) {
   const [sign, digits] = text.startsWith("-") ? ["-", text.slice(1)] : ["", text];
   return new RegExp(`^${sign}R\\$\\s${digits.replaceAll(".", "\\.")}$`);
 }
+
+/** Creates a Category named "Teste …" (removed by deleteTestCategories). */
+export async function seedCategory(name: string) {
+  const { data, error } = await (await admin())
+    .from("categories")
+    .insert({ name, kind: "fixed" })
+    .select("id")
+    .single();
+  if (error) throw new Error(error.message);
+  return data.id as string;
+}
+
+export async function archiveCategory(id: string) {
+  const { error } = await (await admin())
+    .from("categories")
+    .update({ archived_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+}
+
+/** The amount a Transaction holds now, in centavos, or null once it's gone. */
+export async function storedAmount(id: string) {
+  const { data } = await (await admin())
+    .from("transactions")
+    .select("amount")
+    .eq("id", id)
+    .maybeSingle();
+  return (data?.amount as number | undefined) ?? null;
+}
