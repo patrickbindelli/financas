@@ -3,7 +3,7 @@
 import { House, Tags } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -17,8 +17,6 @@ const links = [
  * `footer` is shown at the bottom of the sidebar only.
  */
 export function MainNav({ footer }: { footer?: ReactNode }) {
-  const pathname = usePathname();
-
   return (
     <nav
       aria-label="Principal"
@@ -27,24 +25,38 @@ export function MainNav({ footer }: { footer?: ReactNode }) {
       <span className="hidden px-2 pb-4 pt-2 text-lg font-semibold md:block">
         Finanças
       </span>
-      {links.map(({ href, label, icon: Icon }) => {
-        const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
-        return (
-          <Link
-            key={href}
-            href={href}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "flex flex-1 flex-col items-center gap-1 py-2 text-xs text-muted-foreground md:flex-none md:flex-row md:gap-2 md:rounded-md md:px-2 md:text-sm",
-              active && "text-foreground md:bg-muted",
-            )}
-          >
-            <Icon className="size-5 md:size-4" />
-            {label}
-          </Link>
-        );
-      })}
+      {links.map((link) => (
+        // The current path is request data: the shell shows the link unmarked
+        // until it is known.
+        <Suspense key={link.href} fallback={<NavLink {...link} active={false} />}>
+          <CurrentNavLink {...link} />
+        </Suspense>
+      ))}
       {footer && <div className="hidden md:mt-auto md:block">{footer}</div>}
     </nav>
+  );
+}
+
+type NavItem = (typeof links)[number];
+
+function CurrentNavLink(link: NavItem) {
+  const pathname = usePathname();
+  const active = link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
+  return <NavLink {...link} active={active} />;
+}
+
+function NavLink({ href, label, icon: Icon, active }: NavItem & { active: boolean }) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "flex flex-1 flex-col items-center gap-1 py-2 text-xs text-muted-foreground md:flex-none md:flex-row md:gap-2 md:rounded-md md:px-2 md:text-sm",
+        active && "text-foreground md:bg-muted",
+      )}
+    >
+      <Icon className="size-5 md:size-4" />
+      {label}
+    </Link>
   );
 }

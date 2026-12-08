@@ -69,7 +69,8 @@ export function TransactionForm({
 }: {
   options: FormOptions;
   transaction?: Transaction;
-  onSaved?: (id: string) => void;
+  /** Called with the saved Transaction's id and Period. */
+  onSaved?: (id: string, period: string) => void;
   footer?: ReactNode;
 }) {
   const id = useId();
@@ -132,7 +133,7 @@ export function TransactionForm({
           action: { label: "Desfazer", onClick: () => undo(saved) },
         });
       }
-      onSaved?.(result.id);
+      onSaved?.(result.id, input.period ?? values.period);
     });
   };
 

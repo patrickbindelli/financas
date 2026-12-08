@@ -49,7 +49,7 @@
 
 ## 6. Transactions page and editing
 
-- [ ] 6.1 Write `tests/e2e/transactions.spec.ts` covering:
+- [x] 6.1 Write `tests/e2e/transactions.spec.ts` covering:
   - opening `/transacoes` shows the Current Period with its totals and Transactions newest first, grouped by date,
   - the arrows stop at the Opening balance's Period and at the Period after the current one,
   - a salary dated on the last day of a month and moved to the next Period is listed there,
@@ -59,7 +59,7 @@
   - deleting asks for confirmation, and cancelling keeps the Transaction.
 
   Watch it fail
-- [ ] 6.2 Build `/transacoes` (Period from `?periodo=`, filters in the URL) and `/transacoes/[id]` (the form plus "Excluir"). Verify that 6.1 passes
+- [x] 6.2 Build `/transacoes` (Period from `?periodo=`, filters in the URL) and `/transacoes/[id]` (the form plus "Excluir"). Verify that 6.1 passes
 - [ ] 6.3 Add "Transações" to `MainNav`, and a "+ Adicionar" action reachable from every signed-in page. Extend `shell.spec.ts` to check both on the desktop and mobile projects, and verify it passes
 
 ## 7. Installable app
