@@ -88,6 +88,10 @@ Do this once. Only a person can do it, because it involves creating accounts and
    Run it once per Partner.
 4. **Vercel**: import the repository, then set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (from the Supabase project's API settings) and `SITE_URL` (the production URL, e.g. `https://<your-vercel-domain>`) for Production, and deploy. Never set `SUPABASE_SECRET_KEY` in Vercel.
 5. **Check**: open the Vercel URL, sign in as each Partner, and open Categorias.
+6. **Opening balance**: this is the first thing to do in the app. Until it is set, the home page shows only "Antes de começar: o saldo inicial", and no Transaction can be recorded. Enter what the joint account held on the day you start using the app, with that date. Turn on "Saldo negativo" if the account was overdrawn. Anything before that date is already in the amount and isn't recorded. Either Partner can change it later with "Alterar saldo inicial" on the home page.
+7. **Install on your phones**: the app installs as "Finanças" and opens on quick-add (through sign-in first, if you're signed out). It needs a connection to save.
+   - Android, in Chrome: open the Vercel URL, then ⋮ → "Instalar app" (on some versions, "Adicionar à tela inicial" → "Instalar").
+   - iPhone, in Safari: open the Vercel URL, then Compartilhar → "Adicionar à Tela de Início" → "Adicionar". iOS never offers to install by itself.
 
 Supabase pauses free projects after about a week without use. If that happens, restore the project from the dashboard; no data is lost.
 
