@@ -40,6 +40,6 @@ rules:
 operations:
   apply:
     guidance:
-      - Test as CLAUDE.md › Testing says: /tdd only at the test seams design.md lists.
+      - "Test as CLAUDE.md › Testing says: /tdd only at the test seams design.md lists."
       - Tick the task in tasks.md once its completion check passes.
       - When all tasks are done, run /code-review against the branch point before archiving.

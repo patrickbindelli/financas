@@ -1,0 +1,90 @@
+# periods Specification
+
+## Purpose
+
+Defines Periods, the monthly spans of money that Transactions count toward: how a date maps to a Period, how a Transaction can be moved to the Period next to it, which Period is current, and a Period's Leftover.
+
+## Requirements
+
+### Requirement: A Period runs from the last day of the previous month
+A Period SHALL be named after the month it funds. It SHALL start on the last day of the previous calendar month and end the day before the last day of its own month.
+
+#### Scenario: Last day of a month
+- **WHEN** the date 31/01/2027 is mapped to a Period
+- **THEN** it falls in the Fevereiro 2027 Period
+
+#### Scenario: Day before the last day
+- **WHEN** the date 30/01/2027 is mapped to a Period
+- **THEN** it falls in the Janeiro 2027 Period
+
+#### Scenario: Short month
+- **WHEN** the dates 27/02/2027 and 28/02/2027 are mapped to Periods
+- **THEN** 27/02/2027 falls in Fevereiro 2027 and 28/02/2027 falls in Março 2027
+
+#### Scenario: Year boundary
+- **WHEN** the date 31/12/2026 is mapped to a Period
+- **THEN** it falls in the Janeiro 2027 Period
+
+### Requirement: A Transaction's Period follows its date unless moved
+A Transaction SHALL count toward the Period its date falls in, unless a Partner moves it to the Period just before or just after that one. It SHALL NOT be moved further than one Period away from its date, nor to a Period before the Opening balance's Period.
+
+#### Scenario: Default Period
+- **WHEN** a Partner records an Income dated 15/03/2027 without choosing a Period
+- **THEN** it counts toward Março 2027
+
+#### Scenario: Salary paid a day early
+- **WHEN** a Partner records a salary dated 30/01/2027 and moves it to the next Period
+- **THEN** it counts toward Fevereiro 2027
+
+#### Scenario: Moving too far
+- **WHEN** a Partner tries to place a Transaction dated 15/03/2027 in Maio 2027
+- **THEN** the system rejects it
+
+#### Scenario: Changing the date
+- **GIVEN** a Transaction dated 15/03/2027 counts toward Março 2027
+- **WHEN** a Partner changes its date to 15/04/2027 without choosing a Period
+- **THEN** it counts toward Abril 2027
+
+#### Scenario: Changing the date and keeping the Period
+- **GIVEN** a Transaction dated 15/03/2027 counts toward Março 2027
+- **WHEN** a Partner changes its date to 10/04/2027 and chooses Março 2027
+- **THEN** it still counts toward Março 2027
+
+#### Scenario: Moving before the Opening balance
+- **GIVEN** the Opening balance is dated 10/01/2027
+- **WHEN** a Partner records a Transaction dated 10/01/2027 and moves it to Dezembro 2026
+- **THEN** the system rejects it, because the Opening balance already counts everything before it
+
+### Requirement: The Current Period is the one today falls in
+The Current Period SHALL be the Period that today's date, in São Paulo time, falls in.
+
+#### Scenario: Last day of the month
+- **GIVEN** today is 31/01/2027 in São Paulo
+- **WHEN** the app shows the Current Period
+- **THEN** it is Fevereiro 2027
+
+### Requirement: Browsable Periods
+Partners SHALL be able to browse Periods from the Period of the Opening balance date up to the Period after the Current Period, and no further in either direction.
+
+#### Scenario: Earliest Period
+- **GIVEN** the Opening balance is dated 10/01/2027
+- **WHEN** a Partner is looking at Janeiro 2027
+- **THEN** there is no way to go to an earlier Period
+
+#### Scenario: Latest Period
+- **GIVEN** the Current Period is Março 2027
+- **WHEN** a Partner is looking at Abril 2027
+- **THEN** there is no way to go to a later Period
+
+### Requirement: A Period's Leftover
+A Period's Leftover SHALL be the sum of its Incomes minus the sum of its Expenses, counting refunds as negative Expenses. Until Reserves exist there are no Contributions, so nothing else is subtracted.
+
+#### Scenario: Leftover with a refund
+- **GIVEN** a Period with an Income of R$ 10.000,00, Expenses of R$ 3.000,00 and R$ 500,00, and a refund of R$ 200,00
+- **WHEN** a Partner views the Period
+- **THEN** Income reads R$ 10.000,00, Expenses read R$ 3.300,00 and Leftover reads R$ 6.700,00
+
+#### Scenario: Shortfall
+- **GIVEN** a Period whose Expenses exceed its Incomes by R$ 150,00
+- **WHEN** a Partner views the Period
+- **THEN** Leftover reads -R$ 150,00
