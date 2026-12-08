@@ -22,13 +22,84 @@ export async function goToSignedIn(page: Page, path = "/") {
   await expect(page).not.toHaveURL(/\/entrar/);
 }
 
+function admin() {
+  return import("@supabase/supabase-js").then(({ createClient }) =>
+    createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
+      auth: { persistSession: false },
+    }),
+  );
+}
+
 /** Removes Categories created by tests (named "Teste …"), bypassing RLS. */
 export async function deleteTestCategories() {
-  const { createClient } = await import("@supabase/supabase-js");
-  const admin = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SECRET_KEY!,
-    { auth: { persistSession: false } },
+  // Transactions refer to Categories, so they go first.
+  await resetLedger();
+  await (await admin()).from("categories").delete().ilike("name", "Teste%");
+}
+
+/** The seed Partners' user ids. */
+export const partnerIds = {
+  partnerA: "00000000-0000-4000-8000-00000000000a",
+  partnerB: "00000000-0000-4000-8000-00000000000b",
+} as const;
+
+/** Removes every Transaction and the Opening balance, bypassing RLS. */
+export async function resetLedger() {
+  const db = await admin();
+  await db.from("transactions").delete().not("id", "is", null);
+  await db.from("opening_balance").delete().eq("id", true);
+}
+
+/** Sets the Opening balance directly, in centavos. */
+export async function seedOpeningBalance(amount: number, date: string) {
+  const { error } = await (await admin())
+    .from("opening_balance")
+    .upsert({ id: true, amount, date });
+  if (error) throw new Error(error.message);
+}
+
+/** The id of a Category by name. */
+export async function categoryId(name: string) {
+  const { data, error } = await (await admin())
+    .from("categories")
+    .select("id")
+    .eq("name", name)
+    .single();
+  if (error) throw new Error(error.message);
+  return data.id as string;
+}
+
+/** Records a Transaction directly, as Ana unless `created_by` says otherwise. */
+export async function seedTransaction(row: {
+  kind: "income" | "expense";
+  amount: number;
+  date: string;
+  period?: string;
+  description?: string;
+  category_id?: string;
+  earner_id?: string;
+  created_by?: string;
+}) {
+  const { data, error } = await (await admin())
+    .from("transactions")
+    .insert({ created_by: partnerIds.partnerA, ...row })
+    .select("id")
+    .single();
+  if (error) throw new Error(error.message);
+  return data.id as string;
+}
+
+/** A date `n` days before today in São Paulo, as `aaaa-mm-dd`. */
+export function daysAgo(n: number) {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(
+    new Date(),
   );
-  await admin.from("categories").delete().ilike("name", "Teste%");
+  const [year, month, day] = today.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day - n)).toISOString().slice(0, 10);
+}
+
+/** Matches a formatted BRL amount, whatever space the formatter puts after "R$". */
+export function brl(text: string) {
+  const [sign, digits] = text.startsWith("-") ? ["-", text.slice(1)] : ["", text];
+  return new RegExp(`^${sign}R\\$\\s${digits.replaceAll(".", "\\.")}$`);
 }

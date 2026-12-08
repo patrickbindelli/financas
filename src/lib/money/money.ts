@@ -41,3 +41,13 @@ export function parseBRL(input: string): ParseResult {
 export function sum(amounts: readonly Centavos[]): Centavos {
   return amounts.reduce((total, amount) => total + amount, 0);
 }
+
+const typed = new Intl.NumberFormat("pt-BR", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** Writes an amount as a Partner would type it (`1.234,56`), without sign, to prefill a form. */
+export function formatTyped(amount: Centavos): string {
+  return typed.format(Math.abs(amount) / 100);
+}

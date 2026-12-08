@@ -40,3 +40,60 @@ export function parseDate(input: string): ParseDateResult {
   }
   return { ok: true, date: `${year}-${month}-${day}` };
 }
+
+/**
+ * A Period, held as the first day of the month it is named after: Fevereiro
+ * 2027 is `2027-02-01`. The database stores it the same way.
+ */
+export type Period = CalendarDate;
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** The first day of the month `months` away from the given date's month. */
+function monthStart(year: number, month: number, months = 0): Period {
+  const d = new Date(Date.UTC(year, month - 1 + months, 1));
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-01`;
+}
+
+/**
+ * The Period a date falls in. A Period starts on the last day of the previous
+ * month, so the day after the date tells which month's Period it is. The
+ * database's `public.period_of` does the same.
+ */
+export function periodOf(date: CalendarDate): Period {
+  const [year, month, day] = date.split("-").map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + 1));
+  return monthStart(next.getUTCFullYear(), next.getUTCMonth() + 1);
+}
+
+/** The Period `by` Periods away. */
+export function shiftPeriod(period: Period, by: number): Period {
+  const [year, month] = period.split("-").map(Number);
+  return monthStart(year, month, by);
+}
+
+const MONTHS = [
+  "Janeiro",
+  "Fevereiro",
+  "Março",
+  "Abril",
+  "Maio",
+  "Junho",
+  "Julho",
+  "Agosto",
+  "Setembro",
+  "Outubro",
+  "Novembro",
+  "Dezembro",
+];
+
+/** Names a Period, as in "Fevereiro 2027". */
+export function formatPeriod(period: Period): string {
+  const [year, month] = period.split("-").map(Number);
+  return `${MONTHS[month - 1]} ${year}`;
+}
+
+/** The Period today falls in, in São Paulo. */
+export function currentPeriod(now: Date = new Date()): Period {
+  return periodOf(today(now));
+}

@@ -1,0 +1,391 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
+import { type CalendarDate, periodOf, shiftPeriod, today } from "@/lib/dates/dates";
+import { PERIOD_CASES } from "@/lib/dates/period-cases";
+
+import {
+  anonymousClient,
+  deleteTestCategories,
+  partnerIds,
+  resetLedger,
+  signedInClient,
+  TEST_PREFIX,
+} from "./clients";
+
+let partner: SupabaseClient;
+let mercado: string;
+
+/** A date `n` days before today in São Paulo. */
+function daysAgo(n: number): CalendarDate {
+  const [year, month, day] = today().split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day - n)).toISOString().slice(0, 10);
+}
+
+const OPENING_DATE = daysAgo(90);
+
+beforeAll(async () => {
+  partner = await signedInClient("partnerA");
+  const { data } = await partner.from("categories").select("id").eq("name", "Mercado").single();
+  mercado = data!.id;
+});
+beforeEach(resetLedger);
+afterAll(deleteTestCategories);
+
+async function setOpeningBalance(date = OPENING_DATE, amount = 100_000) {
+  const { error } = await partner.from("opening_balance").insert({ amount, date });
+  if (error) throw new Error(error.message);
+}
+
+const expense = (fields: Record<string, unknown> = {}) => ({
+  kind: "expense",
+  amount: 4590,
+  date: daysAgo(1),
+  category_id: mercado,
+  ...fields,
+});
+
+const income = (fields: Record<string, unknown> = {}) => ({
+  kind: "income",
+  amount: 800_000,
+  date: daysAgo(1),
+  earner_id: partnerIds.partnerA,
+  ...fields,
+});
+
+async function insert(row: Record<string, unknown>, client = partner) {
+  return client.from("transactions").insert(row).select("id, period, date").single();
+}
+
+async function archivedCategory() {
+  const { data } = await partner
+    .from("categories")
+    .insert({ name: `${TEST_PREFIX} Arquivada ${crypto.randomUUID()}`, kind: "fixed" })
+    .select("id")
+    .single();
+  return data!.id as string;
+}
+
+async function archive(id: string) {
+  await partner.from("categories").update({ archived_at: new Date().toISOString() }).eq("id", id);
+}
+
+describe("period_of", () => {
+  it.each(PERIOD_CASES)("agrees with periodOf for %s", async (date, period) => {
+    const { data, error } = await partner.rpc("period_of", { on_date: date });
+    expect(error).toBeNull();
+    expect(data).toBe(period);
+    expect(periodOf(date)).toBe(period);
+  });
+});
+
+describe("Transactions need an Opening balance", () => {
+  it("rejects a Transaction while there is no Opening balance", async () => {
+    const { error } = await insert(expense());
+    expect(error?.message).toMatch(/opening_balance_missing/);
+  });
+
+  it("rejects a Transaction dated before the Opening balance", async () => {
+    await setOpeningBalance();
+    const { error } = await insert(expense({ date: daysAgo(91) }));
+    expect(error?.message).toMatch(/transaction_before_opening_balance/);
+  });
+
+  it("accepts a Transaction on the Opening balance date", async () => {
+    await setOpeningBalance();
+    const { error } = await insert(expense({ date: OPENING_DATE }));
+    expect(error).toBeNull();
+  });
+});
+
+describe("Transaction rules held by the database", () => {
+  beforeEach(() => setOpeningBalance());
+
+  it("rejects a future date", async () => {
+    const tomorrow = daysAgo(-1);
+    const { error } = await insert(expense({ date: tomorrow }));
+    expect(error?.message).toMatch(/transaction_future_date/);
+  });
+
+  it("accepts today", async () => {
+    const { error } = await insert(expense({ date: today() }));
+    expect(error).toBeNull();
+  });
+
+  it("records who created it", async () => {
+    const { data } = await insert(expense());
+    const { data: row } = await partner
+      .from("transactions")
+      .select("created_by")
+      .eq("id", data!.id)
+      .single();
+    expect(row?.created_by).toBe(partnerIds.partnerA);
+  });
+
+  it.each([
+    ["has a Category", () => income({ category_id: mercado })],
+    ["has no Earner", () => income({ earner_id: null })],
+    ["is zero", () => income({ amount: 0 })],
+    ["is negative", () => income({ amount: -100 })],
+  ])("rejects an Income that %s", async (_, row) => {
+    const { error } = await insert(row());
+    expect(error?.message).toMatch(/transactions_income_shape/);
+  });
+
+  it.each([
+    ["has no Category", expense({ category_id: null })],
+    ["is zero", expense({ amount: 0 })],
+    ["has an Earner", expense({ earner_id: partnerIds.partnerA })],
+  ])("rejects an Expense that %s", async (_, row) => {
+    const { error } = await insert(row);
+    expect(error?.message).toMatch(/transactions_expense_shape/);
+  });
+
+  it("accepts a negative Expense, a refund", async () => {
+    const { error } = await insert(expense({ amount: -20_000 }));
+    expect(error).toBeNull();
+  });
+
+  it("rejects a new Expense in an archived Category", async () => {
+    const id = await archivedCategory();
+    await archive(id);
+    const { error } = await insert(expense({ category_id: id }));
+    expect(error?.message).toMatch(/category_archived/);
+  });
+
+  it("rejects moving an Expense into an archived Category", async () => {
+    const id = await archivedCategory();
+    await archive(id);
+    const { data } = await insert(expense());
+    const { error } = await partner
+      .from("transactions")
+      .update({ category_id: id })
+      .eq("id", data!.id);
+    expect(error?.message).toMatch(/category_archived/);
+  });
+
+  it("keeps an archived Category when only the amount changes", async () => {
+    const id = await archivedCategory();
+    const { data } = await insert(expense({ category_id: id }));
+    await archive(id);
+
+    const { error } = await partner
+      .from("transactions")
+      .update({ amount: 9999 })
+      .eq("id", data!.id);
+    expect(error).toBeNull();
+  });
+
+  it("lets a Partner delete a Transaction", async () => {
+    const { data } = await insert(expense());
+    const { error } = await partner.from("transactions").delete().eq("id", data!.id);
+    expect(error).toBeNull();
+    const { data: left } = await partner.from("transactions").select("id").eq("id", data!.id);
+    expect(left).toEqual([]);
+  });
+});
+
+describe("the Period of a Transaction", () => {
+  beforeEach(() => setOpeningBalance());
+
+  const date = daysAgo(40);
+
+  it("is worked out from the date", async () => {
+    const { data } = await insert(income({ date }));
+    expect(data?.period).toBe(periodOf(date));
+  });
+
+  it.each([1, -1])("can be moved %i Period", async (by) => {
+    const period = shiftPeriod(periodOf(date), by);
+    const { data, error } = await insert(income({ date, period }));
+    expect(error).toBeNull();
+    expect(data?.period).toBe(period);
+  });
+
+  it.each([2, -2])("cannot be moved %i Periods", async (by) => {
+    const { error } = await insert(income({ date, period: shiftPeriod(periodOf(date), by) }));
+    expect(error?.message).toMatch(/transaction_period_too_far/);
+  });
+
+  it("must be the first day of a month", async () => {
+    const { error } = await insert(income({ date, period: date.slice(0, 8) + "15" }));
+    expect(error).not.toBeNull();
+  });
+
+  it("follows a changed date", async () => {
+    const { data } = await insert(income({ date }));
+    const later = daysAgo(5);
+    const { data: updated } = await partner
+      .from("transactions")
+      .update({ date: later })
+      .eq("id", data!.id)
+      .select("period")
+      .single();
+    expect(updated?.period).toBe(periodOf(later));
+  });
+
+  it("stays where it is set explicitly with the new date", async () => {
+    const { data } = await insert(income({ date }));
+    const later = daysAgo(5);
+    const moved = shiftPeriod(periodOf(later), 1);
+    const { data: updated } = await partner
+      .from("transactions")
+      .update({ date: later, period: moved })
+      .eq("id", data!.id)
+      .select("period")
+      .single();
+    expect(updated?.period).toBe(moved);
+  });
+});
+
+describe("the Opening balance", () => {
+  it("can be negative or zero", async () => {
+    await setOpeningBalance(OPENING_DATE, -50_000);
+    const { error } = await partner.from("opening_balance").update({ amount: 0 }).eq("id", true);
+    expect(error).toBeNull();
+  });
+
+  it("is a single row", async () => {
+    await setOpeningBalance();
+    const { error } = await partner
+      .from("opening_balance")
+      .insert({ amount: 1, date: OPENING_DATE });
+    expect(error?.code).toBe("23505");
+  });
+
+  it("rejects a future date", async () => {
+    const { error } = await partner
+      .from("opening_balance")
+      .insert({ amount: 1, date: daysAgo(-1) });
+    expect(error?.message).toMatch(/opening_balance_future_date/);
+  });
+
+  it("rejects a date later than the earliest Transaction", async () => {
+    await setOpeningBalance();
+    await insert(expense({ date: daysAgo(30) }));
+    const { error } = await partner
+      .from("opening_balance")
+      .update({ date: daysAgo(29) })
+      .eq("id", true);
+    expect(error?.message).toMatch(/opening_balance_after_transactions/);
+  });
+
+  it("can move up to the earliest Transaction's date", async () => {
+    await setOpeningBalance();
+    await insert(expense({ date: daysAgo(30) }));
+    const { error } = await partner
+      .from("opening_balance")
+      .update({ date: daysAgo(30) })
+      .eq("id", true);
+    expect(error).toBeNull();
+  });
+
+  it("cannot be deleted", async () => {
+    await setOpeningBalance();
+    const { error } = await partner.from("opening_balance").delete().eq("id", true);
+    expect(error?.code).toBe("42501");
+  });
+});
+
+describe("the ledger is protected at the source", () => {
+  beforeEach(async () => {
+    await setOpeningBalance();
+    await insert(expense());
+  });
+
+  const outsider = (who: "anonymous" | "stranger") =>
+    who === "anonymous" ? Promise.resolve(anonymousClient()) : signedInClient(who);
+
+  it.each(["anonymous", "stranger"] as const)("shows %s nothing", async (who) => {
+    const client = await outsider(who);
+    for (const table of ["transactions", "opening_balance", "period_totals", "expected_balance"]) {
+      const { data } = await client.from(table).select("*");
+      expect(data ?? [], table).toEqual([]);
+    }
+  });
+
+  it.each(["anonymous", "stranger"] as const)("refuses %s a Transaction", async (who) => {
+    const { error } = await insert(expense(), await outsider(who));
+    expect(error?.code).toBe("42501");
+  });
+
+  it.each(["anonymous", "stranger"] as const)(
+    "refuses to let %s change the Opening balance",
+    async (who) => {
+      const client = await outsider(who);
+      await client.from("opening_balance").update({ amount: 1 }).eq("id", true);
+      const { data } = await partner.from("opening_balance").select("amount").single();
+      expect(data?.amount).toBe(100_000);
+    },
+  );
+});
+
+describe("totals", () => {
+  beforeEach(() => setOpeningBalance());
+
+  const date = daysAgo(40);
+  const period = periodOf(date);
+
+  async function totals(of = period) {
+    const { data } = await partner
+      .from("period_totals")
+      .select("income, expenses, leftover")
+      .eq("period", of)
+      .maybeSingle();
+    return data;
+  }
+
+  async function expectedBalance() {
+    const { data } = await partner.from("expected_balance").select("amount").single();
+    return data?.amount;
+  }
+
+  it("counts a refund as a negative Expense in the Leftover", async () => {
+    for (const row of [
+      income({ date, amount: 1_000_000 }),
+      expense({ date, amount: 300_000 }),
+      expense({ date, amount: 50_000 }),
+      expense({ date, amount: -20_000 }),
+    ]) {
+      await insert(row);
+    }
+    expect(await totals()).toEqual({ income: 1_000_000, expenses: 330_000, leftover: 670_000 });
+  });
+
+  it("shows a Shortfall as a negative Leftover", async () => {
+    await insert(income({ date, amount: 100_000 }));
+    await insert(expense({ date, amount: 115_000 }));
+    expect((await totals())?.leftover).toBe(-15_000);
+  });
+
+  it("counts a moved Transaction in the Period it was moved to", async () => {
+    await insert(income({ date, period: shiftPeriod(period, 1) }));
+    expect(await totals()).toBeNull();
+    expect((await totals(shiftPeriod(period, 1)))?.income).toBe(800_000);
+  });
+
+  it("is the Opening balance alone before any Transaction", async () => {
+    expect(await expectedBalance()).toBe(100_000);
+  });
+
+  it("adds Incomes and takes Expenses from the Opening balance", async () => {
+    await insert(income({ amount: 800_000 }));
+    await insert(expense({ amount: 700_000 }));
+    await insert(expense({ amount: -50_000 }));
+    expect(await expectedBalance()).toBe(250_000);
+  });
+
+  it("includes a salary moved to the next Period", async () => {
+    const day = today();
+    await insert(income({ date: day, period: shiftPeriod(periodOf(day), 1) }));
+    expect(await expectedBalance()).toBe(900_000);
+  });
+
+  it("follows edits and deletes immediately", async () => {
+    const { data } = await insert(expense({ amount: 5_000 }));
+    await partner.from("transactions").update({ amount: 5_500 }).eq("id", data!.id);
+    expect(await expectedBalance()).toBe(94_500);
+    await partner.from("transactions").delete().eq("id", data!.id);
+    expect(await expectedBalance()).toBe(100_000);
+  });
+});
