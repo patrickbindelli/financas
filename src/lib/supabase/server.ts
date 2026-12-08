@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createServerClient } from "@supabase/ssr";
+import { io } from "next/cache";
 import { cookies } from "next/headers";
 
 import { supabaseEnv } from "./env";
@@ -11,6 +12,9 @@ import { supabaseEnv } from "./env";
  */
 export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
+  // Talking to Supabase is request-time I/O (and its session check reads the
+  // clock), so it must never run while Next.js prerenders a page.
+  await io();
   const { url, publishableKey } = supabaseEnv();
   return createServerClient(url, publishableKey, {
     cookies: {

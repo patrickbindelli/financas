@@ -21,3 +21,14 @@ export async function goToSignedIn(page: Page, path = "/") {
   await signIn(page);
   await expect(page).not.toHaveURL(/\/entrar/);
 }
+
+/** Removes Categories created by tests (named "Teste …"), bypassing RLS. */
+export async function deleteTestCategories() {
+  const { createClient } = await import("@supabase/supabase-js");
+  const admin = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SECRET_KEY!,
+    { auth: { persistSession: false } },
+  );
+  await admin.from("categories").delete().ilike("name", "Teste%");
+}
