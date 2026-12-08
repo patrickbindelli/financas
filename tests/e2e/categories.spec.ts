@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-import { deleteTestCategories, goToSignedIn } from "./helpers";
+import { deleteTestCategories, goToSignedIn, signIn, users } from "./helpers";
 
 test.afterEach(deleteTestCategories);
 
@@ -83,4 +83,18 @@ test("protects the Card bill Category", async ({ page }) => {
   const dialog = await editCategory(page, "Cartão de crédito");
   await expect(dialog.getByLabel("Fixa", { exact: true })).toBeDisabled();
   await expect(dialog.getByLabel("Variável", { exact: true })).toBeChecked();
+});
+
+test("both Partners see the same Categories", async ({ page, browser }) => {
+  // Ana (signed in by beforeEach) creates a Category…
+  await createCategory(page, "Teste Compartilhada", "Fixa");
+  await expect(row(page, "Teste Compartilhada")).toBeVisible();
+
+  // …and Bruno, on his own device, sees it.
+  const brunoDevice = await browser.newContext();
+  const bruno = await brunoDevice.newPage();
+  await bruno.goto("/categorias");
+  await signIn(bruno, users.partnerB);
+  await expect(row(section(bruno, "Fixas"), "Teste Compartilhada")).toBeVisible();
+  await brunoDevice.close();
 });
