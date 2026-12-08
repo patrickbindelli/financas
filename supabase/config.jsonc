@@ -284,12 +284,15 @@
       // },
 
       // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // Recovery links carry a token_hash verified by the app at /auth/confirm,
+      // so they work even when opened in a different browser (e.g. a mail app).
+      // The production project needs the same template (see docs/setup.md).
+      "template": {
+        "recovery": {
+          "subject": "Redefinir sua senha do Finanças",
+          "content_path": "./supabase/templates/recovery.html"
+        }
+      },
 
       // Uncomment to customize notification email template
       // "notification": {
