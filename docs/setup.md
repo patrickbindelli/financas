@@ -4,14 +4,32 @@
 
 You need Node 24, pnpm, and Docker, and your user must be able to run `docker` without sudo (be in the `docker` group, then log out and back in).
 
+Supabase always runs from the Supabase CLI. The app and the tests run either in Docker Compose or directly on your machine. `docs/adr/0003-local-stack-in-docker-compose.md` explains why Supabase is not in compose.
+
 ```bash
 pnpm install
 pnpm supabase start          # local Postgres, Auth and Mailpit in Docker (first run pulls images)
+```
+
+### With Docker Compose
+
+```bash
+docker compose up app          # http://localhost:3000, reloads when you edit files
+docker compose run --rm test   # lint, typecheck, unit, integration and e2e tests
+```
+
+No `.env.local` is needed: compose reads `.env.compose`, which holds the Supabase CLI's fixed local keys. Both services use the host network (Linux, or Docker Desktop with host networking turned on), so they reach Supabase at `127.0.0.1:54321` as the host does. Dependencies and Next's cache live in Docker volumes. After changing dependencies, the containers run `pnpm install` on start. The image holds Playwright's Chromium, so run `docker compose build` after upgrading `@playwright/test`, or the e2e tests won't find a matching browser. If something gets stuck, run `docker compose down -v`, which clears the volumes.
+
+Because of the host network, the containers take the same ports as running things directly: `app` uses :3000, so stop any host `pnpm dev` first, and `test` uses :3100, so don't run it alongside a host `pnpm test:e2e`.
+
+### Without Docker Compose
+
+```bash
 cp .env.example .env.local   # then fill in the values below
 pnpm dev                     # http://localhost:3000
 ```
 
-Fill `.env.local` from `pnpm supabase status`:
+Fill `.env.local` from `pnpm supabase status` (the values are also in `.env.compose`):
 
 | Variable | Value from `supabase status` |
 | --- | --- |
@@ -21,6 +39,8 @@ Fill `.env.local` from `pnpm supabase status`:
 | `MAILPIT_URL` | `MAILPIT_URL` (tests only) |
 
 Also set `SITE_URL=http://localhost:3000`. Password-reset emails link to this address, so open the app there (not `127.0.0.1`) when testing a reset.
+
+### Seed data and email
 
 `pnpm supabase db reset` rebuilds the database from `supabase/migrations/` and loads `supabase/seed.sql`, which creates these local users (password `senha-de-teste`):
 
@@ -32,11 +52,11 @@ Local emails (password recovery) never leave your machine. Read them in Mailpit 
 
 ### Checks
 
-`pnpm install` turns on a pre-commit hook (`.githooks/pre-commit`) that runs lint, typecheck and the unit tests. The rest need Supabase running, so run them yourself before merging:
+`pnpm install` turns on a pre-commit hook (`.githooks/pre-commit`) that runs lint, typecheck and the unit tests. The rest need Supabase running, so run them yourself before merging, either all at once except the build with `docker compose run --rm test` or `pnpm test:all`, or one at a time:
 
 ```bash
 pnpm lint
-pnpm typecheck
+pnpm typecheck          # generates Next's route types first
 pnpm build
 pnpm test:unit          # money and dates modules
 pnpm test:integration   # database rules and the Category module, against local Supabase
