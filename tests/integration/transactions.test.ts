@@ -195,7 +195,7 @@ describe("updateTransaction", () => {
   it("lets a Partner change the other Partner's Transaction", async () => {
     const id = await created(expense({ amount: "50,00" }), bruno);
     const result = await updateTransaction(ana, id, expense({ amount: "55,00" }));
-    expect(result).toEqual({ ok: true, id });
+    expect(result).toEqual({ ok: true, id, period: periodOf(daysAgo(1)) });
     expect((await getTransaction(bruno, id))?.amount).toBe(5500);
   });
 
@@ -238,7 +238,7 @@ describe("updateTransaction", () => {
     const missing = "00000000-0000-4000-8000-000000000999";
     expect(await updateTransaction(ana, missing, expense())).toEqual({
       ok: false,
-      error: "Algo deu errado. Tente novamente.",
+      error: "Essa transação não existe mais. Outra pessoa pode tê-la excluído.",
     });
   });
 });
@@ -256,7 +256,7 @@ describe("deleteTransaction", () => {
     await deleteTransaction(ana, id);
     expect(await deleteTransaction(ana, id)).toEqual({
       ok: false,
-      error: "Algo deu errado. Tente novamente.",
+      error: "Essa transação não existe mais. Outra pessoa pode tê-la excluído.",
     });
   });
 });

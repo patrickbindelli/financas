@@ -26,7 +26,7 @@ A Period SHALL be named after the month it funds. It SHALL start on the last day
 - **THEN** it falls in the Janeiro 2027 Period
 
 ### Requirement: A Transaction's Period follows its date unless moved
-A Transaction SHALL count toward the Period its date falls in, unless a Partner moves it to the Period just before or just after that one. It SHALL NOT be moved further than one Period away from its date.
+A Transaction SHALL count toward the Period its date falls in, unless a Partner moves it to the Period just before or just after that one. It SHALL NOT be moved further than one Period away from its date, nor to a Period before the Opening balance's Period.
 
 #### Scenario: Default Period
 - **WHEN** a Partner records an Income dated 15/03/2027 without choosing a Period
@@ -44,6 +44,16 @@ A Transaction SHALL count toward the Period its date falls in, unless a Partner 
 - **GIVEN** a Transaction dated 15/03/2027 counts toward Março 2027
 - **WHEN** a Partner changes its date to 15/04/2027 without choosing a Period
 - **THEN** it counts toward Abril 2027
+
+#### Scenario: Changing the date and keeping the Period
+- **GIVEN** a Transaction dated 15/03/2027 counts toward Março 2027
+- **WHEN** a Partner changes its date to 10/04/2027 and chooses Março 2027
+- **THEN** it still counts toward Março 2027
+
+#### Scenario: Moving before the Opening balance
+- **GIVEN** the Opening balance is dated 10/01/2027
+- **WHEN** a Partner records a Transaction dated 10/01/2027 and moves it to Dezembro 2026
+- **THEN** the system rejects it, because the Opening balance already counts everything before it
 
 ### Requirement: The Current Period is the one today falls in
 The Current Period SHALL be the Period that today's date, in São Paulo time, falls in.

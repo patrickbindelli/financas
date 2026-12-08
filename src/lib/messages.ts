@@ -28,6 +28,9 @@ export const messages = {
   earnerRequired: "Escolha quem recebeu.",
   descriptionTooLong: "Use no máximo 200 caracteres.",
   periodTooFar: "Escolha o período da data ou um dos vizinhos.",
+  periodBeforeOpeningBalance:
+    "Esse período é anterior ao saldo inicial, que já inclui essa movimentação.",
+  transactionGone: "Essa transação não existe mais. Outra pessoa pode tê-la excluído.",
   categoryArchived: "Essa categoria está arquivada. Escolha outra.",
   beforeOpeningBalance:
     "Essa data é anterior ao saldo inicial, que já inclui essa movimentação.",

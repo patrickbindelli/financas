@@ -110,7 +110,9 @@ test("clears after saving, and Desfazer removes the Transaction", async ({ page 
 test("offers only the date's Period and the two next to it", async ({ page }) => {
   await goToSignedIn(page, "/adicionar");
   const form = quickAdd(page);
-  const date = daysAgo(40);
+  // Far enough from the Opening balance (60 days ago) that the Period before
+  // this date's is still offered.
+  const date = daysAgo(20);
   await form.getByLabel("Data").fill(date);
 
   const period = periodOf(date);

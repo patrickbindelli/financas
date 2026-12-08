@@ -30,6 +30,8 @@ export function AddTransactionButton({
 
   const openDialog = (event: React.MouseEvent) => {
     if (!window.matchMedia(DESKTOP).matches) return;
+    // A modified or middle click opens /adicionar in a new tab or window.
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
     event.preventDefault();
     setOptions(null);
     setOpen(true);
