@@ -11,9 +11,9 @@
 
 ## 2. Localization modules
 
-- [ ] 2.1 Build the `money` module test-first: integer-centavo arithmetic, parsing of Brazilian input and BRL formatting. Verify that unit tests cover every scenario in `specs/localization` (summing centavos, large and negative amounts, `1.234,56`, `1.234`, `12.5`, rejecting `10,555`)
-- [ ] 2.2 Build the `dates` module test-first: `today()` in America/Sao_Paulo, plus `dd/mm/aaaa` parsing and formatting. Verify that unit tests cover the display scenario and the late-evening scenario, with a fixed clock
-- [ ] 2.3 Create the shared pt-BR `messages` module (validation errors and the sign-in error) and set `<html lang="pt-BR">`. Verify with a unit test for the message keys, and check that the rendered page has `lang="pt-BR"`
+- [x] 2.1 Build the `money` module test-first: integer-centavo arithmetic, parsing of Brazilian input and BRL formatting. Verify that unit tests cover every scenario in `specs/localization` (summing centavos, large and negative amounts, `1.234,56`, `1.234`, `12.5`, rejecting `10,555`)
+- [x] 2.2 Build the `dates` module test-first: `today()` in America/Sao_Paulo, plus `dd/mm/aaaa` parsing and formatting. Verify that unit tests cover the display scenario and the late-evening scenario, with a fixed clock
+- [x] 2.3 Create the shared pt-BR `messages` module (validation errors and the sign-in error) and set `<html lang="pt-BR">`. Verify that the rendered page has `lang="pt-BR"`. Each message is verified by the tests of the flow that shows it (no tautological constants test)
 
 ## 3. Partners and access rules in the database
 
