@@ -21,6 +21,7 @@ const base: Transaction = {
   period: "2027-03-01",
   description: null,
   category: { id: "c", name: "Farmácia", color: "red", icon: "pill", archived: false },
+  reserve: null,
   earner: null,
   spender: anaPartner,
   recorder: anaPartner,
@@ -34,6 +35,18 @@ const income: Transaction = {
   spender: null,
 };
 
+const caixinha = { id: "r", name: "Caixinha", color: "green", icon: "piggy-bank", archived: false } as const;
+
+const contribution: Transaction = {
+  ...base,
+  kind: "contribution",
+  category: null,
+  reserve: caixinha,
+  spender: null,
+};
+
+const withdrawal: Transaction = { ...contribution, kind: "withdrawal" };
+
 describe("describeTransaction", () => {
   it("uses the description when there is one", () => {
     expect(describeTransaction({ ...base, description: "Remédio" })).toBe("Remédio");
@@ -45,6 +58,14 @@ describe("describeTransaction", () => {
 
   it("falls back to the Earner for an Income", () => {
     expect(describeTransaction(income)).toBe("Receita de Ana");
+  });
+
+  it("falls back to the Reserve for a Contribution", () => {
+    expect(describeTransaction(contribution)).toBe("Guardado em Caixinha");
+  });
+
+  it("falls back to the Reserve for a Withdrawal", () => {
+    expect(describeTransaction(withdrawal)).toBe("Resgatado de Caixinha");
   });
 });
 
@@ -106,6 +127,14 @@ describe("matchesPartner", () => {
 
   it("leaves out the other Partner's Income", () => {
     expect(matchesPartner(salary, ana.id)).toBe(false);
+  });
+
+  it("lists every Contribution and Withdrawal for either Partner, as they belong to the couple", () => {
+    for (const kind of ["contribution", "withdrawal"] as const) {
+      const move = { kind, earner: null, spender: null };
+      expect(matchesPartner(move, ana.id), kind).toBe(true);
+      expect(matchesPartner(move, bruno.id), kind).toBe(true);
+    }
   });
 });
 

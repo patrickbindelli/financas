@@ -3,7 +3,7 @@
 import { type ReactNode, useId, useRef } from "react";
 
 import { AmountInput } from "@/components/amount-input";
-import { CategoryCombobox } from "@/components/category-combobox";
+import { CategoryCombobox, ReserveCombobox } from "@/components/category-combobox";
 import { DescriptionInput } from "@/components/description-input";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -11,8 +11,9 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { formatPeriod } from "@/lib/dates/dates";
 import type { Transaction, TransactionField } from "@/lib/transactions/transactions";
-import { cn } from "@/lib/utils";
 
+import { isMove, KindChoice, MoveChoice } from "./kind-choice";
+import type { DraftPreset } from "./preset";
 import { SpenderChoice } from "./spender-choice";
 import { type FormOptions, useTransactionDraft } from "./use-transaction-draft";
 
@@ -26,11 +27,14 @@ export type { FormOptions } from "./use-transaction-draft";
 export function TransactionForm({
   options,
   transaction,
+  preset,
   onSaved,
   footer,
 }: {
   options: FormOptions;
   transaction?: Transaction;
+  /** For quick-add: the kind and Reserve to start on, from a Reserve card. */
+  preset?: DraftPreset;
   /** Called with the saved Transaction's id and Period. */
   onSaved?: (id: string, period: string) => void;
   footer?: ReactNode;
@@ -44,6 +48,7 @@ export function TransactionForm({
     changeCategory,
     chooseSpender,
     categories,
+    reserves,
     suggestions,
     periods,
     day,
@@ -53,7 +58,7 @@ export function TransactionForm({
     save,
     resetForNext,
     invalid,
-  } = useTransactionDraft(options, transaction);
+  } = useTransactionDraft(options, transaction, preset);
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -70,6 +75,7 @@ export function TransactionForm({
     failure && failure.field === field ? <FieldError>{failure.error}</FieldError> : null;
   const fieldId = (name: string) => `${id}-${name}`;
   const isExpense = values.kind === "expense";
+  const move = isMove(values.kind) ? values.kind : null;
 
   return (
     <form
@@ -78,33 +84,7 @@ export function TransactionForm({
       noValidate
     >
       <FieldGroup className="gap-4">
-        <fieldset className="grid grid-cols-2 rounded-lg bg-muted p-1">
-          <legend className="sr-only">Tipo</legend>
-          {(
-            [
-              ["expense", "Despesa"],
-              ["income", "Receita"],
-            ] as const
-          ).map(([kind, label]) => (
-            <label
-              key={kind}
-              className={cn(
-                "relative flex h-9 cursor-pointer items-center justify-center rounded-md text-sm font-medium text-muted-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
-                values.kind === kind && "bg-background text-foreground shadow-sm",
-              )}
-            >
-              <input
-                type="radio"
-                name={`${id}-kind`}
-                value={kind}
-                checked={values.kind === kind}
-                onChange={() => set("kind", kind)}
-                className="absolute inset-0 cursor-pointer appearance-none rounded-md outline-none"
-              />
-              {label}
-            </label>
-          ))}
-        </fieldset>
+        <KindChoice name={`${id}-kind`} value={values.kind} onChange={(kind) => set("kind", kind)} />
 
         <Field data-invalid={invalid("amount")}>
           <FieldLabel htmlFor={fieldId("amount")}>Valor</FieldLabel>
@@ -122,7 +102,23 @@ export function TransactionForm({
           {errorFor("amount")}
         </Field>
 
-        {isExpense ? (
+        {move ? (
+          <>
+            <MoveChoice name={`${id}-move`} value={move} onChange={(kind) => set("kind", kind)} />
+            <Field data-invalid={invalid("reserveId")}>
+              <FieldLabel htmlFor={fieldId("reserve")}>Reserva</FieldLabel>
+              <ReserveCombobox
+                id={fieldId("reserve")}
+                className="h-10"
+                reserves={reserves}
+                value={values.reserveId}
+                onValueChange={(reserveId) => set("reserveId", reserveId)}
+                aria-invalid={invalid("reserveId")}
+              />
+              {errorFor("reserveId")}
+            </Field>
+          </>
+        ) : isExpense ? (
           <>
             <label className="flex items-center gap-2 text-sm">
               <input

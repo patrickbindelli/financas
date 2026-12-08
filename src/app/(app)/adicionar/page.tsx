@@ -5,22 +5,29 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 import { OpeningBalanceSetup } from "../_opening-balance/opening-balance-setup";
 import { loadFormOptions } from "../_transactions/options";
+import { presetFrom } from "../_transactions/preset";
 import { TransactionForm } from "../_transactions/transaction-form";
 
-/** Quick-add, full screen: what the installed app opens on. */
-export default function AddPage() {
+/**
+ * Quick-add, full screen: what the installed app opens on. A Reserve card's
+ * shortcut adds `?reserva=<id>&tipo=guardar|resgatar`.
+ */
+export default function AddPage({ searchParams }: PageProps<"/adicionar">) {
   return (
     <main className="flex w-full flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8 *:max-w-xl">
       <h1 className="text-2xl font-semibold">Adicionar</h1>
       <Suspense fallback={<p className="text-muted-foreground">Carregando…</p>}>
-        <QuickAdd />
+        <QuickAdd searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function QuickAdd() {
-  const options = await loadFormOptions(await createSupabaseServerClient());
+async function QuickAdd({ searchParams }: { searchParams: PageProps<"/adicionar">["searchParams"] }) {
+  const [{ reserva, tipo }, options] = await Promise.all([
+    searchParams,
+    createSupabaseServerClient().then(loadFormOptions),
+  ]);
   if (!options) return <OpeningBalanceSetup today={today()} />;
-  return <TransactionForm options={options} />;
+  return <TransactionForm options={options} preset={presetFrom(reserva, tipo)} />;
 }

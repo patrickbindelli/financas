@@ -429,6 +429,106 @@ describe("totals", () => {
   });
 });
 
+describe("totals with Reserves", () => {
+  beforeEach(() => setOpeningBalance());
+
+  const date = daysAgo(40);
+  const period = periodOf(date);
+  let caixinha: string;
+
+  beforeEach(async () => {
+    const { data, error } = await partner
+      .from("reserves")
+      .insert({ name: "Caixinha", starting_balance: 10_000_000 })
+      .select("id")
+      .single();
+    if (error) throw new Error(error.message);
+    caixinha = data.id;
+  });
+
+  const move = (kind: "contribution" | "withdrawal", amount: number, fields = {}) => ({
+    kind,
+    amount,
+    date,
+    reserve_id: caixinha,
+    ...fields,
+  });
+
+  async function totals() {
+    const { data } = await partner
+      .from("period_totals")
+      .select("income, expenses, reserves, leftover")
+      .eq("period", period)
+      .maybeSingle();
+    return data;
+  }
+
+  async function expectedBalance() {
+    const { data } = await partner.from("expected_balance").select("amount").single();
+    return data?.amount;
+  }
+
+  it("takes net Contributions from the Leftover and shows them as reserves", async () => {
+    for (const row of [
+      income({ date, amount: 1_000_000 }),
+      expense({ date, amount: 600_000 }),
+      move("contribution", 150_000),
+      move("withdrawal", 30_000),
+    ]) {
+      await insert(row);
+    }
+    expect(await totals()).toEqual({
+      income: 1_000_000,
+      expenses: 600_000,
+      reserves: 120_000,
+      leftover: 280_000,
+    });
+  });
+
+  it("lets a Withdrawal cover a Shortfall", async () => {
+    await insert(income({ date, amount: 100_000 }));
+    await insert(expense({ date, amount: 140_000 }));
+    await insert(move("withdrawal", 40_000));
+    expect((await totals())?.leftover).toBe(0);
+  });
+
+  it("shows no reserves when Contributions and Withdrawals cancel out", async () => {
+    await insert(move("withdrawal", 50_000));
+    await insert(move("contribution", 50_000));
+    expect(await totals()).toEqual({ income: 0, expenses: 0, reserves: 0, leftover: 0 });
+  });
+
+  it("takes Contributions from the Expected balance and adds Withdrawals", async () => {
+    await insert(income({ amount: 800_000 }));
+    await insert(expense({ amount: 650_000 }));
+    await insert(move("contribution", 200_000, { date: daysAgo(1) }));
+    await insert(move("withdrawal", 50_000, { date: daysAgo(1) }));
+    expect(await expectedBalance()).toBe(100_000);
+  });
+
+  it("lets a Contribution take the Expected balance below zero", async () => {
+    await insert(expense({ amount: 70_000 }));
+    const { error } = await insert(move("contribution", 50_000));
+    expect(error).toBeNull();
+    expect(await expectedBalance()).toBe(-20_000);
+  });
+
+  it("leaves both untouched by a Balance adjustment or a Starting balance", async () => {
+    await insert(income({ date, amount: 1_000_000 }));
+    await partner
+      .from("balance_adjustments")
+      .insert({ reserve_id: caixinha, amount: 3_217, date });
+    await partner.from("reserves").insert({ name: "Investimentos", starting_balance: 2_500_000 });
+    expect(await totals()).toEqual({
+      income: 1_000_000,
+      expenses: 0,
+      reserves: 0,
+      leftover: 1_000_000,
+    });
+    expect(await expectedBalance()).toBe(1_100_000);
+  });
+});
+
 describe("the Spender", () => {
   beforeEach(() => setOpeningBalance());
 

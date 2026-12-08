@@ -338,12 +338,13 @@ describe("getTotals", () => {
     expect(await getTotals(ana, periodOf(date))).toEqual({
       income: 1_000_000,
       expenses: 330_000,
+      reserves: 0,
       leftover: 670_000,
     });
   });
 
   it("is all zeros for an empty Period", async () => {
-    expect(await getTotals(ana, "2020-01-01")).toEqual({ income: 0, expenses: 0, leftover: 0 });
+    expect(await getTotals(ana, "2020-01-01")).toEqual({ income: 0, expenses: 0, reserves: 0, leftover: 0 });
   });
 });
 

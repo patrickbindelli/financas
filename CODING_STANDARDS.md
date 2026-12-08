@@ -52,12 +52,12 @@ A listed Transaction shows the `PartnerAvatar` of its Earner or Spender (both fo
 
 ## Amounts are coloured by meaning
 
-Render listed amounts with `SignedAmount`: an Income in `text-income` with "+", an Expense in the normal text colour, a refund in `text-income` with "+" and marked "Estorno". `text-destructive` is only for a Shortfall or a negative Expected balance, never for an ordinary Expense.
+Render listed amounts with `SignedAmount`: an Income in `text-income` with "+", an Expense in the normal text colour, a refund in `text-income` with "+" and marked "Estorno". A Contribution is money moved, not spent or earned: "−" in the normal text colour. A Withdrawal is "+" in the normal text colour, never in `text-income`. In a Reserve's own history the sign follows the Reserve (`kind="reserve"`): a Contribution is "+" and a Withdrawal "−", both in the normal text colour, a yield is `text-income` with "+", and a loss is "−" in the normal text colour. `text-destructive` is only for a Shortfall or a negative Expected balance, never for an ordinary Expense.
 
 ## One accent colour
 
 The indigo `primary` is the only accent: primary actions, the current navigation item and focus. Don't add other brand colours or tint neutral surfaces. Colour elsewhere comes only from Category colours, Partner avatars and amount colours, all from the tokens in `globals.css`, never raw Tailwind palette classes.
 
-## Categories are chips
+## Categories and Reserves are chips
 
-Wherever a Category is shown (next to a Transaction, in a picker, in a list or a summary), render it with `CategoryChip`, which carries its colour, icon and name. A native `<select>` used as a list filter is the one exception: it can only hold text.
+Wherever a Category or a Reserve is shown (next to a Transaction, in a picker, in a list or a summary), render it with `CategoryChip` or `ReserveChip`, which carry its colour, icon and name. A native `<select>` used as a list filter is the one exception: it can only hold text.

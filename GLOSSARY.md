@@ -15,7 +15,7 @@ _Avoid_: Author, owner, creator
 ## Money movements
 
 **Transaction**:
-A single money movement that has already happened, recorded individually, with its date, amount in BRL, description, and the Period it counts toward. The Period follows from the date unless a Partner moves it to the next or previous Period, as with a salary paid a day early.
+A single money movement in or out of the shared account that has already happened, recorded individually, with its date, amount in BRL, description, and the Period it counts toward: an Income, an Expense, a Contribution or a Withdrawal. The Period follows from the date unless a Partner moves it to the next or previous Period, as with a salary paid a day early.
 _Avoid_: Entry, record, lançamento
 
 **Income**:
@@ -51,19 +51,23 @@ _Avoid_: Type, nature
 ## Reserves
 
 **Reserve**:
-A named pot of money set aside from the shared pool, with its own balance: the caixinha, the emergency reserve, investments.
+A named pot of money set aside from the shared pool, with its own balance: the caixinha, the emergency reserve, investments. Its balance is its Starting balance plus Contributions, minus Withdrawals, plus Balance adjustments, and never below zero. A Reserve no longer used is archived once empty, never deleted.
 _Avoid_: Bucket, savings, account, caixinha (that's one Reserve, not the concept)
 
+**Starting balance**:
+What a Reserve already held before the app tracked it, counted as held since the Opening balance date. It never passed through the shared account in the app's time, so it is not a Contribution.
+_Avoid_: Opening balance (that's the shared account's), initial deposit
+
 **Contribution**:
-Money moved from the shared pool into a Reserve.
+A Transaction moving money from the shared pool into a Reserve. It is not an Expense, and it belongs to the couple: it has no Earner or Spender. Moving money between two Reserves is a Withdrawal plus a Contribution.
 _Avoid_: Deposit, saving, aporte
 
 **Withdrawal**:
-Money moved from a Reserve back into the shared pool.
+A Transaction moving money from a Reserve back into the shared pool. It is not an Income.
 _Avoid_: Redemption, resgate
 
 **Balance adjustment**:
-A manual correction to a Reserve's balance for yields or losses, so it matches reality. It is not a money movement in the shared pool.
+A dated correction to a Reserve's balance for yields or losses, so it matches the real balance a Partner sees at the bank. It is not a Transaction: it has no Period and touches neither the shared account nor the Leftover.
 _Avoid_: Yield entry, rendimento
 
 ## The shared account

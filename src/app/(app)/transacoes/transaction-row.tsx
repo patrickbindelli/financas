@@ -4,7 +4,7 @@ import { Check, Ellipsis, Minus, Pencil, Trash2, X } from "lucide-react";
 import { type ReactNode, type Ref, useId, useState } from "react";
 
 import { AmountInput } from "@/components/amount-input";
-import { CategoryCombobox } from "@/components/category-combobox";
+import { CategoryCombobox, ReserveCombobox } from "@/components/category-combobox";
 import { DescriptionInput } from "@/components/description-input";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,6 +24,8 @@ import type { Partner, Transaction, TransactionField } from "@/lib/transactions/
 import { cn } from "@/lib/utils";
 
 import { DeleteTransaction } from "../_transactions/delete-transaction";
+import { isMove, KindChoice, MoveChoice } from "../_transactions/kind-choice";
+import type { DraftPreset } from "../_transactions/preset";
 import { SpenderChoice } from "../_transactions/spender-choice";
 import { type FormOptions, useTransactionDraft } from "../_transactions/use-transaction-draft";
 import { TransactionSummary } from "./transaction-summary";
@@ -92,19 +94,23 @@ export function TransactionRow({
 export function TransactionEditor({
   transaction,
   options,
+  preset,
   onDone,
   amountRef,
 }: {
   transaction?: Transaction;
   options: FormOptions;
+  /** For the entry row: the kind and Reserve a Reserve card's shortcut asked for. */
+  preset?: DraftPreset;
   /** After a save or a discard. The entry row stays open instead. */
   onDone?: () => void;
   amountRef?: Ref<HTMLInputElement>;
 }) {
   const id = useId();
-  const draft = useTransactionDraft(options, transaction);
+  const draft = useTransactionDraft(options, transaction, preset);
   const { values, set, failure, invalid } = draft;
   const isExpense = values.kind === "expense";
+  const move = isMove(values.kind) ? values.kind : null;
   const isEntry = !transaction;
 
   const submit = (event: React.FormEvent) => {
@@ -149,33 +155,12 @@ export function TransactionEditor({
     >
       <div className="flex flex-wrap items-start gap-2">
         {isEntry && (
-          <fieldset className="flex h-9 rounded-lg bg-muted p-0.5">
-            <legend className="sr-only">Tipo</legend>
-            {(
-              [
-                ["expense", "Despesa"],
-                ["income", "Receita"],
-              ] as const
-            ).map(([kind, label]) => (
-              <label
-                key={kind}
-                className={cn(
-                  "relative flex cursor-pointer items-center rounded-md px-2.5 text-sm font-medium text-muted-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
-                  values.kind === kind && "bg-background text-foreground shadow-sm",
-                )}
-              >
-                <input
-                  type="radio"
-                  name={`${id}-kind`}
-                  value={kind}
-                  checked={values.kind === kind}
-                  onChange={() => set("kind", kind)}
-                  className="absolute inset-0 cursor-pointer appearance-none rounded-md outline-none"
-                />
-                {label}
-              </label>
-            ))}
-          </fieldset>
+          <KindChoice
+            compact
+            name={`${id}-kind`}
+            value={values.kind}
+            onChange={(kind) => set("kind", kind)}
+          />
         )}
 
         <Cell error={cellError("amount")} className="w-40">
@@ -243,7 +228,28 @@ export function TransactionEditor({
           />
         </Cell>
 
-        {isExpense ? (
+        {move ? (
+          <>
+            <Cell error={null}>
+              <MoveChoice
+                compact
+                name={`${id}-move`}
+                value={move}
+                onChange={(kind) => set("kind", kind)}
+              />
+            </Cell>
+            <Cell error={cellError("reserveId")} className="w-48">
+              <ReserveCombobox
+                aria-label="Reserva"
+                className="h-9"
+                reserves={draft.reserves}
+                value={values.reserveId}
+                onValueChange={(reserveId) => set("reserveId", reserveId)}
+                aria-invalid={invalid("reserveId")}
+              />
+            </Cell>
+          </>
+        ) : isExpense ? (
           <>
             <Cell error={cellError("categoryId")} className="w-48">
               <CategoryCombobox

@@ -55,13 +55,17 @@ export async function setOpeningBalance(
   if (error.message === "opening_balance_after_transactions") {
     return { ok: false, field: "date", error: messages.openingBalanceAfterTransactions };
   }
+  if (error.message === "opening_balance_after_adjustments") {
+    return { ok: false, field: "date", error: messages.openingBalanceAfterAdjustments };
+  }
   console.error("Opening balance refused by the database", error);
   return { ok: false, error: messages.unexpected };
 }
 
 /**
  * What the shared account should hold now: the Opening balance plus every
- * Income minus every Expense. Null before an Opening balance is set.
+ * Income and Withdrawal, minus every Expense and Contribution. Null before an
+ * Opening balance is set.
  */
 export async function getExpectedBalance(db: SupabaseClient): Promise<Centavos | null> {
   const { data, error } = await db

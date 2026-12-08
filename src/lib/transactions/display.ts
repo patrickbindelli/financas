@@ -3,13 +3,21 @@ import { type Centavos, sum } from "@/lib/money/money";
 
 import type { Spender, Transaction } from "./transactions";
 
-type Describable = Pick<Transaction, "description" | "category" | "earner">;
+type Describable = Pick<Transaction, "kind" | "description" | "category" | "reserve" | "earner">;
 
 /** How a Transaction is listed: its description, or a fallback when it has none. */
 export function describeTransaction(t: Describable): string {
   if (t.description) return t.description;
-  if (t.category) return t.category.name;
-  return `Receita de ${t.earner?.name ?? ""}`.trim();
+  switch (t.kind) {
+    case "expense":
+      return t.category?.name ?? "";
+    case "income":
+      return `Receita de ${t.earner?.name ?? ""}`.trim();
+    case "contribution":
+      return `Guardado em ${t.reserve?.name ?? ""}`.trim();
+    case "withdrawal":
+      return `Resgatado de ${t.reserve?.name ?? ""}`.trim();
+  }
 }
 
 /** Lowercase without accents, so "farmacia" finds "Farmácia". */
@@ -35,24 +43,32 @@ export function defaultSpender(
 }
 
 type Attributable = {
-  kind: "income" | "expense";
+  kind: Transaction["kind"];
   earner: { id: string } | null;
   /** On an Expense, null is the couple ("Casal"). */
   spender: { id: string } | null;
 };
 
 /**
- * The "Quem" filter: a Partner's Incomes, and the Expenses they or the couple
- * are the Spender of.
+ * The "Quem" filter: a Partner's Incomes, the Expenses they or the couple are
+ * the Spender of, and every Contribution and Withdrawal, which belong to the
+ * couple.
  */
 export function matchesPartner(t: Attributable, partnerId: string): boolean {
-  if (t.kind === "income") return t.earner?.id === partnerId;
-  return t.spender === null || t.spender.id === partnerId;
+  switch (t.kind) {
+    case "income":
+      return t.earner?.id === partnerId;
+    case "expense":
+      return t.spender === null || t.spender.id === partnerId;
+    case "contribution":
+    case "withdrawal":
+      return true;
+  }
 }
 
-/** An Expense's Spender, or null for an Income, which has none. */
+/** An Expense's Spender, or null for any other kind, which has none. */
 export function spenderOf(t: Pick<Transaction, "kind" | "spender">): Spender | null {
-  if (t.kind === "income") return null;
+  if (t.kind !== "expense") return null;
   return t.spender ?? "couple";
 }
 

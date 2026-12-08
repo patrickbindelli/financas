@@ -9,12 +9,13 @@ import {
   shiftPeriod,
 } from "@/lib/dates/dates";
 import { messages } from "@/lib/messages";
+import type { Reserve } from "@/lib/reserves/reserves";
 import type { Centavos } from "@/lib/money/money";
 import { type Failure, firstIssue, pastDate, typedAmount } from "@/lib/validation";
 
 import type { DescriptionSuggestion } from "./display";
 
-export const TRANSACTION_KINDS = ["income", "expense"] as const;
+export const TRANSACTION_KINDS = ["income", "expense", "contribution", "withdrawal"] as const;
 export type TransactionKind = (typeof TRANSACTION_KINDS)[number];
 
 export const AVATAR_COLORS = ["teal", "amber"] as const;
@@ -32,11 +33,18 @@ export type Transaction = {
   period: Period;
   description: string | null;
   category: Pick<Category, "id" | "name" | "color" | "icon"> & { archived: boolean } | null;
+  /** The Reserve of a Contribution or Withdrawal; null for any other kind. */
+  reserve: TransactionReserve | null;
   earner: Partner | null;
   /** Read it through `spenderOf`: null on an Expense means the couple. */
   spender: Partner | null;
   /** The Recorder: who recorded it in the app. */
   recorder: Partner;
+};
+
+/** A Reserve as shown beside a Contribution or Withdrawal. */
+export type TransactionReserve = Pick<Reserve, "id" | "name" | "color" | "icon"> & {
+  archived: boolean;
 };
 
 /** Whom an Expense is attributed to: a Partner or the couple ("Casal"). */
@@ -47,7 +55,7 @@ export type TransactionInput = {
   kind: TransactionKind;
   /** Unsigned, as typed: `45,90`. */
   amount: string;
-  /** "Estorno": stores an Expense as negative. Ignored for an Income. */
+  /** "Estorno": stores an Expense as negative. Ignored for any other kind. */
   refund?: boolean;
   date: string;
   /**
@@ -58,9 +66,11 @@ export type TransactionInput = {
   description?: string;
   categoryId?: string;
   earnerId?: string;
+  /** The Reserve of a Contribution or Withdrawal. Ignored for any other kind. */
+  reserveId?: string;
   /**
    * An Expense's Spender: a Partner's id, or empty for the couple. Left out,
-   * a new Expense gets the default Spender. Ignored for an Income.
+   * a new Expense gets the default Spender. Ignored for any other kind.
    */
   spenderId?: string;
 };
@@ -71,7 +81,13 @@ export type TransactionResult =
   | { ok: true; id: string; period: Period }
   | Failure<TransactionField>;
 
-export type Totals = { income: Centavos; expenses: Centavos; leftover: Centavos };
+/** `reserves` is the Period's net Contributions: Contributions less Withdrawals. */
+export type Totals = {
+  income: Centavos;
+  expenses: Centavos;
+  reserves: Centavos;
+  leftover: Centavos;
+};
 
 type PartnerRow = { user_id: string; display_name: string; avatar_color: AvatarColor };
 
@@ -89,6 +105,13 @@ type Row = {
     color: Category["color"];
     icon: Category["icon"];
   } | null;
+  reserve: {
+    id: string;
+    name: string;
+    archived_at: string | null;
+    color: Reserve["color"];
+    icon: Reserve["icon"];
+  } | null;
   earner: PartnerRow | null;
   spender: PartnerRow | null;
   recorder: PartnerRow;
@@ -98,6 +121,7 @@ const PARTNER_COLUMNS = "user_id, display_name, avatar_color";
 const COLUMNS =
   "id, kind, amount, date, period, description, " +
   "category:categories(id, name, archived_at, color, icon), " +
+  "reserve:reserves(id, name, archived_at, color, icon), " +
   `earner:partners!earner_id(${PARTNER_COLUMNS}), ` +
   `spender:partners!spender_id(${PARTNER_COLUMNS}), ` +
   `recorder:partners!created_by(${PARTNER_COLUMNS})`;
@@ -122,6 +146,13 @@ const toTransaction = (row: Row): Transaction => ({
     icon: row.category.icon,
     archived: row.category.archived_at !== null,
   },
+  reserve: row.reserve && {
+    id: row.reserve.id,
+    name: row.reserve.name,
+    color: row.reserve.color,
+    icon: row.reserve.icon,
+    archived: row.reserve.archived_at !== null,
+  },
   earner: row.earner && toPartner(row.earner),
   spender: row.spender && toPartner(row.spender),
   recorder: toPartner(row.recorder),
@@ -142,6 +173,7 @@ const input = z.object({
   description: z.string().trim().max(200, messages.descriptionTooLong).optional(),
   categoryId: z.preprocess(emptyAsUndefined, z.string().optional()),
   earnerId: z.preprocess(emptyAsUndefined, z.string().optional()),
+  reserveId: z.preprocess(emptyAsUndefined, z.string().optional()),
   // Not emptied: "" is the couple, and leaving it out asks for the default.
   spenderId: z.string().optional(),
 });
@@ -160,6 +192,8 @@ function toRow(values: TransactionInput) {
 
   if (v.kind === "expense" && !v.categoryId) return fail(messages.categoryRequired, "categoryId");
   if (v.kind === "income" && !v.earnerId) return fail(messages.earnerRequired, "earnerId");
+  const isMove = v.kind === "contribution" || v.kind === "withdrawal";
+  if (isMove && !v.reserveId) return fail(messages.reserveRequired, "reserveId");
   if (v.period && ![-1, 0, 1].some((by) => shiftPeriod(periodOf(v.date), by) === v.period)) {
     return fail(messages.periodTooFar, "period");
   }
@@ -175,7 +209,8 @@ function toRow(values: TransactionInput) {
       period: v.period ?? null,
       description: v.description || null,
       category_id: isExpense ? v.categoryId : null,
-      earner_id: isExpense ? null : v.earnerId,
+      earner_id: v.kind === "income" ? v.earnerId : null,
+      reserve_id: isMove ? v.reserveId : null,
       // Null on an Expense is the couple. Left out, the database applies the
       // default Spender on insert, and keeps the current one on update.
       ...(!isExpense
@@ -193,6 +228,8 @@ const REFUSALS: Record<string, Failure<TransactionField>> = {
   transaction_period_too_far: fail(messages.periodTooFar, "period"),
   transaction_period_before_opening_balance: fail(messages.periodBeforeOpeningBalance, "period"),
   category_archived: fail(messages.categoryArchived, "categoryId"),
+  reserve_archived: fail(messages.reserveArchived, "reserveId"),
+  reserve_negative_balance: fail(messages.reserveNegativeBalance, "amount"),
 };
 
 function failure(error: { code?: string; message?: string }) {
@@ -270,15 +307,15 @@ export async function listPeriod(db: SupabaseClient, period: Period): Promise<Tr
   return data.map(toTransaction);
 }
 
-/** A Period's Income, Expenses (net of refunds) and Leftover. */
+/** A Period's Income, Expenses (net of refunds), net Contributions and Leftover. */
 export async function getTotals(db: SupabaseClient, period: Period): Promise<Totals> {
   const { data, error } = await db
     .from("period_totals")
-    .select("income, expenses, leftover")
+    .select("income, expenses, reserves, leftover")
     .eq("period", period)
     .maybeSingle<Totals>();
   if (error) throw error;
-  return data ?? { income: 0, expenses: 0, leftover: 0 };
+  return data ?? { income: 0, expenses: 0, reserves: 0, leftover: 0 };
 }
 
 /** Active Categories for a new Expense: most Expenses first, then by name. */

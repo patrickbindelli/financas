@@ -19,7 +19,7 @@ The system SHALL hold at most one Opening balance, made of an amount and a date.
 - **THEN** the system rejects it
 
 ### Requirement: The Expected balance
-The Expected balance SHALL be the Opening balance plus every Income minus every Expense, counting refunds as negative Expenses, across all Periods. It SHALL reflect each saved, edited or deleted Transaction immediately.
+The Expected balance SHALL be the Opening balance plus every Income, minus every Expense counting refunds as negative Expenses, minus every Contribution, plus every Withdrawal, across all Periods. Reserves' Starting balances and Balance adjustments SHALL NOT change it. It SHALL reflect each saved, edited or deleted Transaction immediately.
 
 #### Scenario: Calculating it
 - **GIVEN** an Opening balance of R$ 1.000,00, Incomes of R$ 8.000,00 and Expenses of R$ 6.500,00
@@ -31,6 +31,16 @@ The Expected balance SHALL be the Opening balance plus every Income minus every 
 - **WHEN** a Partner views the Expected balance
 - **THEN** the salary is included, because the money is already in the account
 
+#### Scenario: Contributions and Withdrawals
+- **GIVEN** an Opening balance of R$ 1.000,00, Incomes of R$ 8.000,00, Expenses of R$ 6.500,00, a Contribution of R$ 2.000,00 and a Withdrawal of R$ 500,00
+- **WHEN** a Partner views the Expected balance
+- **THEN** it reads R$ 1.000,00
+
+#### Scenario: Below zero
+- **GIVEN** an Expected balance of R$ 300,00
+- **WHEN** a Partner records a Contribution of R$ 500,00
+- **THEN** it is saved, and the Expected balance reads -R$ 200,00
+
 ### Requirement: No Opening balance yet
 Until an Opening balance is set, the app SHALL ask for one in place of the Expected balance, and SHALL NOT accept Transactions.
 
@@ -40,7 +50,7 @@ Until an Opening balance is set, the app SHALL ask for one in place of the Expec
 - **THEN** the app asks for the Opening balance amount and date before anything else
 
 ### Requirement: Home page summary
-The home page SHALL show the Expected balance, the Current Period's Income, Expenses and Leftover, the Current Period's spending by Category limited to the five largest Categories plus the rest combined as "Outras", and the Current Period's latest Transactions with a link to the Transactions page. It SHALL NOT have its own button for adding a Transaction; the navigation's "Adicionar" serves that purpose.
+The home page SHALL show the Expected balance, the Current Period's totals, the Current Period's spending by Category limited to the five largest Categories plus the rest combined as "Outras", the Reserves card once a Reserve exists, and the Current Period's latest Transactions with a link to the Transactions page. It SHALL NOT have its own button for adding a Transaction; the navigation's "Adicionar" serves that purpose.
 
 #### Scenario: Opening the app in a browser
 - **WHEN** a signed-in Partner opens the home page
@@ -50,6 +60,11 @@ The home page SHALL show the Expected balance, the Current Period's Income, Expe
 - **GIVEN** the Current Period has Expenses in seven Categories
 - **WHEN** a Partner opens the home page
 - **THEN** the five largest are listed by name, and the other two are combined into one "Outras" line
+
+#### Scenario: With a Reserve
+- **GIVEN** "Caixinha" is an active Reserve
+- **WHEN** a Partner opens the home page
+- **THEN** it also shows the Reserves card
 
 ### Requirement: The Expected balance hint is shown on request
 The hint to compare the Expected balance with the bank, and the Opening balance it counts from, SHALL be shown from an information control next to the Expected balance, not as permanent text.

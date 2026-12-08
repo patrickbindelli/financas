@@ -63,11 +63,28 @@ export async function deleteTestCategories() {
   if (error) throw new Error(`cleanup failed: ${error.message}`);
 }
 
-/** Removes every Transaction and the Opening balance, bypassing RLS. */
+/**
+ * Removes every Transaction, Reserve and Balance adjustment, and the Opening
+ * balance, bypassing RLS.
+ */
 export async function resetLedger() {
   const admin = adminClient();
-  const transactions = await admin.from("transactions").delete().not("id", "is", null);
-  if (transactions.error) throw new Error(`cleanup failed: ${transactions.error.message}`);
+  // The database refuses any write that would leave a Reserve below zero or
+  // touch an archived one, even from the service role. So each Reserve is first
+  // restored, under a name of its own, with enough money to absorb any delete.
+  const reserves = await admin.from("reserves").select("id");
+  if (reserves.error) throw new Error(`cleanup failed: ${reserves.error.message}`);
+  for (const { id } of reserves.data) {
+    const { error } = await admin
+      .from("reserves")
+      .update({ name: id, archived_at: null, starting_balance: 1_000_000_000_000 })
+      .eq("id", id);
+    if (error) throw new Error(`cleanup failed: ${error.message}`);
+  }
+  for (const table of ["balance_adjustments", "transactions", "reserves"]) {
+    const { error } = await admin.from(table).delete().not("id", "is", null);
+    if (error) throw new Error(`cleanup failed: ${error.message}`);
+  }
   const opening = await admin.from("opening_balance").delete().eq("id", true);
   if (opening.error) throw new Error(`cleanup failed: ${opening.error.message}`);
 }
