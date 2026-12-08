@@ -19,7 +19,7 @@
 ## 4. Final checks
 
 - [x] 4.1 Run `pnpm lint`, `pnpm typecheck` and the full `pnpm test:e2e`, and verify all three pass
-- [ ] 4.2 Open `/entrar`, `/` and `/categorias` in dark mode on desktop and on a phone viewport, check by eye for unreadable text or missing borders (including toasts and dropdowns), and record any colour issue as a `.scratch/` note rather than fixing it here
+- [x] 4.2 Open `/entrar`, `/` and `/categorias` in dark mode on desktop and on a phone viewport, check by eye for unreadable text or missing borders (including toasts and dropdowns), and record any colour issue as a `.scratch/` note rather than fixing it here
 
 ## Workflow follow-up
 
