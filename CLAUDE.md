@@ -29,7 +29,10 @@ Single-context: one root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain
 ## Testing
 - TDD only at seams listed in the change's design.md.
   If none are listed, don't use the tdd skill.
-- No new tests for UI, config, wiring or simple CRUD unless I ask.
+- No new UI tests (e2e or component), even when a plan asks: I check UI by hand.
+  Existing e2e tests still get updated when the UI they cover changes.
+- No new tests for config, wiring or simple CRUD unless I ask,
+  or the change's design.md or tasks.md does.
 - While working: typecheck + the relevant test file only.
   Name e2e files by path (`pnpm test:e2e tests/e2e/home.spec.ts`):
   filters match the absolute path, so a bare `home` matches every file.

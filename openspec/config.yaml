@@ -11,7 +11,9 @@ context: |
 rules:
   design:
      - List at most 3 test seams, only for risky logic.
+     - Test seams are domain logic and database rules. The UI is checked by hand, so plan no UI tests (e2e or component).
   tasks:
+    - Verify UI tasks with typecheck and a hand check by the user, never a new UI test.
     - Each group's first task writes the test for the acceptance criterion that group delivers, so it goes red before the code that satisfies it.
     - Don't add a separate test task for every feature task.
 
