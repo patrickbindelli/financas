@@ -10,6 +10,10 @@ A domain module (`src/lib/<module>/`) returns `{ ok: false, error }` for every f
 
 This covers error and validation messages too: give every zod check that can fail on user input its own message from `src/lib/messages.ts`, so no English library default reaches the screen.
 
+## A database rule covers every write path
+
+A rule about a parent row (a balance that never goes below zero, an archived row that stays frozen) is enforced on every table and every operation that can change it: insert, update and delete, including moving a row from one parent to another. The trigger locks the parent row (`select … for update`, in id order when there are two) before it reads anything, so two writes take turns. A value worked out from what the database holds right now, such as a difference from the current balance, is worked out and written in one database function, not read in one request and written in the next.
+
 ## Read back what the database decides
 
 When a trigger or a default can set or change a value (a Transaction's Period, `created_by`, timestamps), the write returns it with `.select(...)`, and the app uses that value from then on. Echoing what was sent shows the Partner something the database didn't store.
