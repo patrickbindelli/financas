@@ -107,6 +107,10 @@ An Income expected in a Period, such as a salary, that becomes a Transaction onc
 A specific Expense expected in a Period, such as rent or a Card bill, in any Category, that becomes a Transaction once paid.
 _Avoid_: Scheduled payment, conta a pagar
 
+**Late**:
+A pending Planned bill past its Due date ("Atrasada"), or a pending Planned income past its Expected date ("Não recebida"). A Planned contribution is never late.
+_Avoid_: Overdue, vencida
+
 **Due date**:
 The date by which a Planned bill should be paid.
 _Avoid_: Deadline, vencimento

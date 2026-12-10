@@ -135,6 +135,39 @@ A pending Planned item in an editable Plan SHALL offer "Registrar". It SHALL ope
 - **WHEN** a Partner chooses "Registrar"
 - **THEN** the form asks for an active Category before it can be saved
 
+#### Scenario: Another date
+- **GIVEN** the Current Period is Março 2027 and Abril 2027's Plan has the pending Planned bill "Aluguel"
+- **WHEN** a Partner chooses "Registrar", changes the date to yesterday and saves
+- **THEN** the Expense is recorded in Abril 2027 and fulfils "Aluguel"
+
+#### Scenario: Kind or Period changed
+- **GIVEN** a Partner chose "Registrar" on a pending Planned bill
+- **WHEN** they change the kind to Receita, or the Period to one other than the item's, and save
+- **THEN** the Transaction is recorded without a link, and the item stays pending
+
+#### Scenario: Item deleted meanwhile
+- **GIVEN** a Partner chose "Registrar" on a pending Planned item, and the other Partner deletes that item
+- **WHEN** the first Partner saves
+- **THEN** the system says the item no longer exists, and saving again records the Transaction without a link
+
+### Requirement: Quick recording on the row
+A pending Planned item in an editable Plan SHALL offer on its row, not only behind "⋯", "Pagar" (bill), "Receber" (income) or "Guardar" (contribution). It SHALL show the item's amount, which the Partner MAY change, and confirming SHALL record and link a Transaction dated today, in the item's Period, with the item's name and its Category, Earner or Reserve. An item whose Category or Reserve is archived SHALL offer "Registrar" instead. A fulfilled item's actual amount SHALL open its Transaction.
+
+#### Scenario: Rent paid for a different amount
+- **GIVEN** the pending Planned bill "Aluguel" of R$ 2.000,00 in "Moradia"
+- **WHEN** a Partner chooses "Pagar" on its row, changes the amount to R$ 2.100,00 and confirms
+- **THEN** an Expense of R$ 2.100,00 in "Moradia" dated today is recorded, and "Aluguel" is fulfilled by it
+
+#### Scenario: Archived Category
+- **GIVEN** a pending Planned bill whose Category is archived
+- **WHEN** a Partner views its row
+- **THEN** the row offers "Registrar", which opens the Transaction form, instead of "Pagar"
+
+#### Scenario: Correcting the actual amount
+- **GIVEN** the Planned bill "Aluguel" is fulfilled by an Expense of R$ 2.100,00
+- **WHEN** a Partner chooses that amount on the row
+- **THEN** the Expense opens for editing
+
 ### Requirement: Linking a recorded Transaction
 A pending Planned item in an editable Plan SHALL offer "Vincular", listing the Transactions of its Period that are not linked and could fulfil it. Choosing one SHALL link it. A fulfilled item SHALL offer "Desvincular", which makes it pending again and keeps the Transaction.
 
@@ -219,12 +252,12 @@ An editable Plan SHALL always offer "Copiar do mês anterior" when the previous 
 - **THEN** no item is chosen in advance, and the Partner can choose "Internet" and copy it
 
 ### Requirement: Items already copied, or whose Reserve is planned, are unavailable
-An item already copied into this Plan SHALL be listed as "já copiado" and SHALL NOT be chosen, until its copy is deleted. A Planned contribution whose Reserve already has one in this Plan SHALL be listed as unavailable, with the reason.
+An item already copied into this Plan SHALL be listed as "Já copiado" and SHALL NOT be chosen, until its copy is deleted. A Planned contribution whose Reserve already has one in this Plan SHALL be listed as unavailable, with the reason.
 
 #### Scenario: Copied before
 - **GIVEN** "Aluguel" was copied from Março 2027 into Abril 2027
 - **WHEN** a Partner opens "Copiar do mês anterior" in Abril 2027
-- **THEN** "Aluguel" is listed as "já copiado" and cannot be chosen
+- **THEN** "Aluguel" is listed as "Já copiado" and cannot be chosen
 
 #### Scenario: Copy deleted
 - **GIVEN** "Aluguel" was copied into Abril 2027 and the copy was deleted
@@ -265,7 +298,7 @@ A copied item's date SHALL move to the Period after the one the date falls in, k
 - **THEN** the copy is expected on 27/02/2027, still a day before its Period starts
 
 ### Requirement: The Plan page
-The navigation SHALL include a "Plano" page showing one Period's Plan, opening on the Current Period, with the same browsable Periods as the Transactions page. It SHALL group items as incomes, bills and contributions, each sorted by date, and show each as pending or fulfilled. A fulfilled item SHALL show its Transaction's amount next to the planned one.
+The navigation SHALL include a "Plano" page showing one Period's Plan, opening on the Current Period, with the same browsable Periods as the Transactions page. It SHALL group items as incomes, bills and contributions, each sorted by date, and show each as pending or fulfilled. A fulfilled item SHALL show its Transaction's amount next to the planned one. Dates SHALL be shown as day and month, since the page already names the Period.
 
 #### Scenario: Opening the page
 - **GIVEN** the Current Period is Março 2027
@@ -282,18 +315,39 @@ The navigation SHALL include a "Plano" page showing one Period's Plan, opening o
 - **WHEN** a Partner views Abril 2027 on the Plan page
 - **THEN** it explains what a Plan is and offers to add an item or copy from Março 2027
 
+### Requirement: Adding items in place
+An editable Plan SHALL offer a form on the page itself, above its groups, to add a Planned item without opening a dialog. After an item is added, the form SHALL be ready for the next one, keeping the kind and the date. On a phone, the form MAY start folded behind "Novo item" and open in place.
+
+#### Scenario: Several bills in a row
+- **GIVEN** Abril 2027's Plan is editable
+- **WHEN** a Partner adds "Aluguel" and then "Internet" as Planned bills from the form on the page
+- **THEN** both are in the Plan, and after each one the form is empty again except for the kind and the date
+
+### Requirement: The Plan page shows its totals
+Each group SHALL show its planned total and the part still pending. For the Current and next Period, the page SHALL show how the Projected leftover is reached: the Leftover so far, plus the incomes still to come, minus the bills still to pay, minus the contributions still to make.
+
+#### Scenario: Group totals
+- **GIVEN** Março 2027 plans bills of R$ 2.000,00 and R$ 500,00, and the first is fulfilled
+- **WHEN** a Partner views the Plan
+- **THEN** the bills group shows R$ 2.500,00 planned and R$ 500,00 still to pay
+
+#### Scenario: How the Projected leftover is reached
+- **GIVEN** a Period with a Leftover of R$ 9.000,00, R$ 2.500,00 in pending bills and R$ 1.000,00 in pending contributions
+- **WHEN** a Partner views its Plan
+- **THEN** it shows R$ 9.000,00 so far, R$ 0,00 to come, R$ 2.500,00 to pay, R$ 1.000,00 to set aside, and R$ 5.500,00 projected
+
 ### Requirement: Late items are marked
-A pending Planned bill whose Due date is before today SHALL be marked "atrasada". A pending Planned income whose Expected date is before today SHALL be marked "não recebida". Fulfilled items and Planned contributions SHALL NOT be marked.
+Every item SHALL show its state, each label in sentence case: "Pendente", "Paga", "Recebida" or "Guardada". A pending Planned bill whose Due date is before today SHALL be marked "Atrasada", and a pending Planned income whose Expected date is before today "Não recebida", each standing out from pending and fulfilled items. Fulfilled items and Planned contributions SHALL NOT be marked late.
 
 #### Scenario: Unpaid bill
 - **GIVEN** today is 12/03/2027 and the Planned bill "Internet" due on 10/03/2027 is pending
 - **WHEN** a Partner views the Plan
-- **THEN** "Internet" is marked "atrasada"
+- **THEN** "Internet" is marked "Atrasada"
 
 #### Scenario: Paid late
 - **GIVEN** today is 12/03/2027 and the Planned bill "Internet" due on 10/03/2027 is fulfilled
 - **WHEN** a Partner views the Plan
-- **THEN** "Internet" is not marked
+- **THEN** "Internet" is not marked late, and shows "Paga"
 
 ### Requirement: A past Period's Plan compares planned and actual
 A Plan of an earlier Period SHALL show, for incomes, bills and contributions, the planned total and the total of the linked Transactions, together with the Period's Leftover. It SHALL offer no edits, "Registrar", "Vincular" or "Desvincular".

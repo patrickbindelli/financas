@@ -54,10 +54,15 @@ function isCalendarDate(text: string) {
   return check.getUTCMonth() === month - 1 && check.getUTCDate() === day;
 }
 
-/** An `aaaa-mm-dd` date, as a date input sends it, that is today or earlier in São Paulo. */
-export const pastDate = z
+/** An `aaaa-mm-dd` date, as a date input sends it. */
+export const calendarDate = z
   .string(messages.required)
   .trim()
   .min(1, messages.required)
-  .refine(isCalendarDate, { message: messages.calendarDateInvalid, abort: true })
-  .refine((date: CalendarDate) => date <= today(), messages.futureDate);
+  .refine(isCalendarDate, { message: messages.calendarDateInvalid, abort: true });
+
+/** An `aaaa-mm-dd` date, as a date input sends it, that is today or earlier in São Paulo. */
+export const pastDate = calendarDate.refine(
+  (date: CalendarDate) => date <= today(),
+  messages.futureDate,
+);

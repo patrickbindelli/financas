@@ -50,7 +50,7 @@ Until an Opening balance is set, the app SHALL ask for one in place of the Expec
 - **THEN** the app asks for the Opening balance amount and date before anything else
 
 ### Requirement: Home page summary
-The home page SHALL show the Expected balance, the Current Period's totals, the Current Period's spending by Category limited to the five largest Categories plus the rest combined as "Outras", the Reserves card once a Reserve exists, and the Current Period's latest Transactions with a link to the Transactions page. It SHALL NOT have its own button for adding a Transaction; the navigation's "Adicionar" serves that purpose.
+The home page SHALL show the Expected balance, the Current Period's totals, the Current Period's Projected leftover once it has a Plan, the Current Period's spending by Category limited to the five largest Categories plus the rest combined as "Outras", the Reserves card once a Reserve exists, and the Current Period's latest Transactions with a link to the Transactions page. It SHALL NOT have its own button for adding a Transaction; the navigation's "Adicionar" serves that purpose.
 
 #### Scenario: Opening the app in a browser
 - **WHEN** a signed-in Partner opens the home page
@@ -65,6 +65,16 @@ The home page SHALL show the Expected balance, the Current Period's totals, the 
 - **GIVEN** "Caixinha" is an active Reserve
 - **WHEN** a Partner opens the home page
 - **THEN** it also shows the Reserves card
+
+#### Scenario: With a Plan
+- **GIVEN** the Current Period's Plan has at least one Planned item
+- **WHEN** a Partner opens the home page
+- **THEN** it also shows the Current Period's Projected leftover, with a link to the Plan page
+
+#### Scenario: Without a Plan
+- **GIVEN** the Current Period has no Planned items
+- **WHEN** a Partner opens the home page
+- **THEN** no Projected leftover is shown
 
 ### Requirement: The Expected balance hint is shown on request
 The hint to compare the Expected balance with the bank, and the Opening balance it counts from, SHALL be shown from an information control next to the Expected balance, not as permanent text.

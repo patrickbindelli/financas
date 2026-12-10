@@ -12,7 +12,7 @@ This covers error and validation messages too: give every zod check that can fai
 
 ## A database rule covers every write path
 
-A rule about a parent row (a balance that never goes below zero, an archived row that stays frozen) is enforced on every table and every operation that can change it: insert, update and delete, including moving a row from one parent to another. The trigger locks the parent row (`select … for update`, in id order when there are two) before it reads anything, so two writes take turns. A value worked out from what the database holds right now, such as a difference from the current balance, is worked out and written in one database function, not read in one request and written in the next.
+A rule about a parent row (a balance that never goes below zero, an archived row that stays frozen) is enforced on every table and every operation that can change it: insert, update and delete, including moving a row from one parent to another. The trigger locks the parent row (`select … for update`, in id order when there are two) before it reads anything, so two writes take turns. A trigger on the child takes the parent's lock only when the write sets or changes the link itself: foreign-key actions (`on delete set null`, `cascade`) write the child while already holding the parent's lock, so a child trigger that locks the parent on every write takes the locks in the opposite order and can deadlock with a delete. A value worked out from what the database holds right now, such as a difference from the current balance, is worked out and written in one database function, not read in one request and written in the next.
 
 ## Read back what the database decides
 
@@ -21,6 +21,10 @@ When a trigger or a default can set or change a value (a Transaction's Period, `
 ## "Today" goes stale on the client
 
 A date or time worked out on the server and kept in client state is wrong once the day turns, and the installed app can stay open for days. Work out `today()` on the client when it's used (a form reset, a default, a `max`), and refresh it when the page comes back into view.
+
+## Query values are shape-checked before they reach the database
+
+A value from the URL that is passed to a typed column (an id, a Period, a date) is checked for its shape first, and a malformed value is treated as missing. A Postgres cast error from `?plano=abc` crashes the page instead of showing it without the preset.
 
 ## Redirects stay inside the app
 
@@ -61,6 +65,14 @@ Render listed amounts with `SignedAmount`: an Income in `text-income` with "+", 
 ## One accent colour
 
 The indigo `primary` is the only accent: primary actions, the current navigation item and focus. Don't add other brand colours or tint neutral surfaces. Colour elsewhere comes only from Category colours, Partner avatars and amount colours, all from the tokens in `globals.css`, never raw Tailwind palette classes.
+
+## Planned item states have their own colours
+
+The one exception to "One accent colour": on the Plan, a late item ("Atrasada", "Não recebida") is `text-late` on `bg-late/15`, a pending one ("Pendente") `text-pending` on `bg-pending/15`, and a fulfilled one ("Paga", "Recebida", "Guardada") `text-done` on `bg-done/15`. Use these tokens only for those states, and badge labels in sentence case.
+
+## A Period's own screens drop the year
+
+Where a screen already names its Period (the Plan, its dialogs), show dates as `dd/mm` with `formatDayMonth`. Everywhere else, `formatDate`'s `dd/mm/aaaa`.
 
 ## Categories and Reserves are chips
 

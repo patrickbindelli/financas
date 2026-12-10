@@ -43,12 +43,12 @@ RLS follows `transactions`: Partners select, insert, update and delete.
 
 ### `planned_items_guard` (before insert, update, delete)
 - **Opening balance:** it raises `opening_balance_missing` when there's none.
-- **Editable window:** on every operation it raises `plan_period_closed` unless the row's period is `period_of(today)` or the one after. On update it checks both `old` and `new`.
-- **Fixed fields:** `period`, `kind` and `copied_from` can't change on update, which raises `plan_item_fixed`.
+- **Editable window:** on every operation it raises `plan_period_closed` unless the row's period is `period_of(today)` or the one after. On update it checks both `old` and `new`. Writes made with the service-role key skip this one check. Only test setup and cleanup use that key, never the app, and they need items in past Periods.
+- **Fixed fields:** `period`, `kind` and `copied_from` can't change on update, which raises `plan_item_fixed`. The one exception is `copied_from` becoming null, which is what `on delete set null` does when the source item is deleted.
 - **Date:** it raises `plan_date_too_far` unless the date's Period is within one of `period`. The arithmetic is the same as `transactions_guard`'s.
 - **Archived Category or Reserve:** on insert, or when one of them changes, it raises `category_archived` or `reserve_archived`. These are the existing error names.
 - **Copies:** `copied_from` must point to an item in the Period just before. Otherwise it raises `plan_copy_source`.
-- **Link check:** on an update that changes `reserve_id`, it raises `plan_link_mismatch` if a linked Contribution goes to another Reserve. Postgres already holds this row's lock during the update, and the Transaction side takes the same lock (below), so the two can't pass each other.
+- **Link check:** on an update that changes `reserve_id`, it raises `plan_link_mismatch` if a linked Contribution goes to another Reserve. Postgres already holds this row's lock during the update, and the Transaction side takes the same lock (below), so the two can't pass each other. This check is a trigger of its own, `planned_items_link_guard`, in the second migration, because it reads `transactions.planned_item_id`.
 
 ### The link is `transactions.planned_item_id`
 `transactions` gains `planned_item_id uuid null unique → planned_items on delete set null`.
@@ -62,6 +62,7 @@ A new `transactions_plan_link` trigger runs before insert or update on `transact
 - and for a contribution, the same `reserve_id`.
 
 What happens when the Transaction doesn't qualify depends on the write:
+- **Moving a link** (an update from one item straight to another): it raises `plan_link_taken`. A Transaction is unlinked first.
 - **A new link** (an insert, or an update that changes `planned_item_id`): it raises `plan_link_mismatch`. It also raises `plan_period_closed` when the item's Period is before the Current Period, so a past Plan can't gain links.
 - **An existing link** (an update that changes kind, period, amount or Reserve): the trigger sets `planned_item_id := null` and lets the write through. That's the spec's "the link ends", with no second statement.
 
@@ -102,6 +103,17 @@ A module shaped like `src/lib/reserves`:
 - **Copy dialog:** a checklist with the states above. An archived row shows a Category or Reserve combobox and "Descartar". Confirming stays disabled until every chosen archived row is resolved.
 - **Início:** `PeriodSummary` gains a "Sobra prevista" line under the totals, with a link to `/plano`, when the Current Period has items.
 - **`MainNav`:** `links` gains Plano. On phones, the bar shows Início, Transações, Adicionar, Plano and a "Mais" button that opens a bottom `Sheet` (shadcn's sheet, built on the existing dialog primitive, so no new dependency) listing Reservas and Categorias. "Mais" is marked current when the path is in the sheet. On desktop, the sidebar lists all five links. Theme and sign-out stay where they are.
+
+### Plano refinements
+Decided after the first build, from use with real data.
+- **Layout:** bills hold most of a month's items, so on desktop they take the wide column (3fr) and incomes stack over contributions in the narrow one (2fr). The order is fixed rather than following each month's counts, so nothing moves between Periods. Phones keep one column: incomes, bills, contributions.
+- **Group totals:** each section's header shows its planned total and what's still pending ("Falta pagar", "Falta receber", "Falta guardar"). The summary shows the Projected leftover as a sum: "Sobra até agora" + "A receber" − "A pagar" − "A guardar" = "Sobra prevista", from `projectedParts` in `src/lib/plan`, so the page never adds amounts itself.
+- **Quick recording:** a pending item's row has an outline button ("Pagar", "Receber", "Guardar") that opens a small popover with the amount, prefilled and editable, and "Confirmar". It calls `recordPlannedItem(db, itemId, { amount })`, which builds the `TransactionInput` from the item (today's date, the item's Period, name, and Category, Earner or Reserve) and saves it through `createTransaction` with `plannedItemId`, so every rule and message is the same as the form's. An item whose Category or Reserve is archived shows "Registrar" (the full form) instead. A fulfilled item's actual amount links to `/transacoes/<id>`. The "⋯" menu keeps the rarer actions: Registrar com detalhes, Vincular, Desvincular, Editar, Excluir.
+- **Status colours:** three tokens in `globals.css`: `late` (red, a lighter coral in dark mode), `pending` (amber) and `done` (green), each with a soft background for badges. This is an exception to "One accent colour" (`CODING_STANDARDS.md` records it), limited to Planned item states.
+- **Labels and dates:** badges in sentence case ("Pendente", "Atrasada", "Não recebida", "Paga", "Recebida", "Guardada", "Já copiado"). Dates on the Plan page and its dialogs show `dd/mm`, via `formatDayMonth` in `src/lib/dates`, because the header names the Period.
+- **Adding in place:** a Plan has few items, so opening a dialog for each was tiring. An add card sits under the Period stepper, above the groups: one row on desktop (kind, name or Reserve, amount, Category or Earner, date, "Adicionar"), stacked on phones, where it starts folded behind "Novo item" and opens in place. After saving it clears the name, amount and Category, Earner or Reserve, keeps the kind and date, and focuses the first field. It is the same `ItemForm` as the edit dialog, in an inline layout, so validation and messages don't fork. The dialog is now only for "Editar".
+- **Header buttons:** only "Copiar do mês anterior" remains, `outline`, so it doesn't compete with the sidebar's "Adicionar".
+- **Later:** "which bill to pay first", by cash windows, is only noted (`.scratch/cash-windows/`). Every Planned item already has a date, which is what it needs.
 
 ### Test seams
 TDD these with `/tdd`, and only these:

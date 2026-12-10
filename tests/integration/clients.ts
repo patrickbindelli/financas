@@ -41,6 +41,10 @@ export async function signedInClient(
 /**
  * Service-role client, which bypasses Row Level Security. For test setup and
  * cleanup only, never to check behaviour.
+ *
+ * A database guard that depends on today (such as the Plan's editable window)
+ * skips that one check for the service role, so tests can set up rows in past
+ * Periods through this client. A new guard of that kind does the same.
  */
 export function adminClient(): SupabaseClient {
   return createClient(
@@ -64,8 +68,8 @@ export async function deleteTestCategories() {
 }
 
 /**
- * Removes every Transaction, Reserve and Balance adjustment, and the Opening
- * balance, bypassing RLS.
+ * Removes every Planned item, Transaction, Reserve and Balance adjustment, and
+ * the Opening balance, bypassing RLS.
  */
 export async function resetLedger() {
   const admin = adminClient();
@@ -81,7 +85,8 @@ export async function resetLedger() {
       .eq("id", id);
     if (error) throw new Error(`cleanup failed: ${error.message}`);
   }
-  for (const table of ["balance_adjustments", "transactions", "reserves"]) {
+  // Planned items refer to Categories and Reserves, so they go first.
+  for (const table of ["planned_items", "balance_adjustments", "transactions", "reserves"]) {
     const { error } = await admin.from(table).delete().not("id", "is", null);
     if (error) throw new Error(`cleanup failed: ${error.message}`);
   }

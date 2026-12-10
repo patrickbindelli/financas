@@ -15,15 +15,19 @@ The app records what has happened, but the couple also plans each month: which s
 - **Projected leftover**: the Leftover so far, plus pending Planned incomes, minus pending Planned bills, minus pending Planned contributions. It is shown for the Current Period and the next one only.
 - **Copying from the previous Period**: "Copiar do mês anterior" is always available on an editable Plan. It opens a picker of the previous Period's items.
   - Every item is preselected when the Plan is empty, and none when it already has items.
-  - Items already copied show as "já copiado". A Planned contribution for a Reserve this Plan already has is unavailable.
+  - Items already copied show as "Já copiado". A Planned contribution for a Reserve this Plan already has is unavailable.
   - An item whose Category or Reserve is archived must get an active one, or be discarded, before the copy is confirmed.
   - Each copied date moves to the same day of the next month, clamped so it stays in the new Period.
-- **Plano page**: a Period stepper like the Transactions page. Items are grouped by kind and sorted by date, and each shows as pending or linked. A linked item shows its real amount next to the planned one. A pending item whose date has passed is marked "atrasada" (bill) or "não recebida" (income). A past Period's Plan shows planned against actual amounts and its Leftover.
+- **Plano page**: a Period stepper like the Transactions page. Items are grouped by kind and sorted by date, and each shows as pending or linked. A linked item shows its real amount next to the planned one. A pending item whose date has passed is marked "Atrasada" (bill) or "Não recebida" (income). A past Period's Plan shows planned against actual amounts and its Leftover.
+  - Each group shows its planned total and what is still pending, and the summary spells out how the Projected leftover is reached.
+  - Bills, which hold most of a month's items, get the wide column; incomes and contributions share the narrow one.
+  - A pending item's row has a quick "Pagar", "Receber" or "Guardar" that records it in one step, with the amount editable. A fulfilled item's actual amount links to its Transaction.
+  - States have their own colours: late in red (coral in dark mode), pending in amber, fulfilled in green. Labels are in sentence case, and dates show day and month only.
 - **Início** shows the Current Period's Projected leftover once its Plan has at least one item.
 - **Navigation**: "Plano" joins the navigation.
   - On phones, the bottom bar becomes Início · Transações · Adicionar · Plano · Mais. "Mais" slides up a sheet with Reservas and Categorias, and it is marked as current while one of those pages is open.
   - The desktop sidebar lists every page.
-- Out of scope: Budgets (the next change), cash-flow ordering and "what to pay first", notifications, Planned withdrawals, recurring items, and copying from Periods other than the previous one.
+- Out of scope: Budgets (the next change), cash-flow ordering and "what to pay first" (noted for later in `.scratch/cash-windows/`), notifications, Planned withdrawals, recurring items, and copying from Periods other than the previous one.
 
 ## Capabilities
 

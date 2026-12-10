@@ -55,7 +55,7 @@ test("shows the summary once the Opening balance is set", async ({ page }) => {
   const period = periodSummary(page);
   await expect(period.getByLabel("Receitas")).toHaveText(brl("0,00"));
   await expect(period.getByLabel("Despesas")).toHaveText(brl("0,00"));
-  await expect(period.getByLabel("Sobra")).toHaveText(brl("0,00"));
+  await expect(period.getByLabel("Sobra", { exact: true })).toHaveText(brl("0,00"));
 
   // "Adicionar" is in the navigation only.
   await expect(
@@ -99,7 +99,7 @@ test("counts the Current Period's Transactions", async ({ page }) => {
   const period = periodSummary(page);
   await expect(period.getByLabel("Receitas")).toHaveText(brl("8.000,00"));
   await expect(period.getByLabel("Despesas")).toHaveText(brl("6.500,00"));
-  await expect(period.getByLabel("Sobra")).toHaveText(brl("1.500,00"));
+  await expect(period.getByLabel("Sobra", { exact: true })).toHaveText(brl("1.500,00"));
   await expect(period.getByRole("listitem", { name: "Mercado" })).toContainText(/R\$\s6\.500,00/);
 
   const latest = page.getByRole("region", { name: "Últimas transações" });

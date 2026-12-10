@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 
+import { parsePeriod } from "@/components/period-stepper";
 import { listCategories } from "@/lib/categories/categories";
 import {
   currentPeriod,
-  type Period,
   periodOf,
   shiftPeriod,
   today,
@@ -18,7 +18,7 @@ import {
 } from "@/lib/transactions/transactions";
 
 import { OpeningBalanceSetup } from "../_opening-balance/opening-balance-setup";
-import { loadFormOptions } from "../_transactions/options";
+import { loadFormOptions, loadPlanPreset } from "../_transactions/options";
 import { PeriodBrowser } from "./period-browser";
 
 export default function TransactionsPage({ searchParams }: PageProps<"/transacoes">) {
@@ -32,18 +32,12 @@ export default function TransactionsPage({ searchParams }: PageProps<"/transacoe
   );
 }
 
-/** `?periodo=aaaa-mm` as a Period, or null when it isn't one. */
-function parsePeriod(value: string | string[] | undefined): Period | null {
-  if (typeof value !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return null;
-  return `${value}-01`;
-}
-
 async function PeriodView({
   searchParams,
 }: {
   searchParams: PageProps<"/transacoes">["searchParams"];
 }) {
-  const { periodo } = await searchParams;
+  const { periodo, plano } = await searchParams;
   const db = await createSupabaseServerClient();
   const opening = await getOpeningBalance(db);
   if (!opening) return <OpeningBalanceSetup today={today()} />;
@@ -54,13 +48,14 @@ async function PeriodView({
   const asked = parsePeriod(periodo) ?? currentPeriod();
   const period = asked < first ? first : asked > last ? last : asked;
 
-  const [transactions, totals, spending, categories, partners, options] = await Promise.all([
+  const [transactions, totals, spending, categories, partners, options, planPreset] = await Promise.all([
     listPeriod(db, period),
     getTotals(db, period),
     getSpendingByCategory(db, period),
     listCategories(db),
     listPartners(db),
     loadFormOptions(db),
+    loadPlanPreset(db, plano),
   ]);
   // Every Transaction comes after the Opening balance, so options exist when it does.
   if (!options) return <OpeningBalanceSetup today={today()} />;
@@ -79,6 +74,7 @@ async function PeriodView({
       }))}
       partners={partners}
       options={options}
+      planPreset={planPreset}
     />
   );
 }

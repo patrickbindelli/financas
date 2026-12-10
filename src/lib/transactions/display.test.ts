@@ -25,6 +25,7 @@ const base: Transaction = {
   earner: null,
   spender: anaPartner,
   recorder: anaPartner,
+  plannedItemId: null,
 };
 
 const income: Transaction = {

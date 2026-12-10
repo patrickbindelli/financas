@@ -15,6 +15,7 @@ import {
   getOpeningBalance,
   type OpeningBalance,
 } from "@/lib/opening-balance/opening-balance";
+import { listPlan, projectedLeftover } from "@/lib/plan/plan";
 import { listReserves, type Reserve } from "@/lib/reserves/reserves";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { groupByDay } from "@/lib/transactions/display";
@@ -56,19 +57,22 @@ async function Summary() {
   if (!opening || expected === null) return <OpeningBalanceSetup today={today()} />;
 
   const period = currentPeriod();
-  const [totals, spending, transactions, partners, reserves] = await Promise.all([
+  const [totals, spending, transactions, partners, reserves, plan] = await Promise.all([
     getTotals(db, period),
     getSpendingByCategory(db, period),
     listPeriod(db, period),
     listPartners(db),
     listReserves(db),
+    listPlan(db, period),
   ]);
+  // Shown once the Current Period has a Plan.
+  const projected = plan.length > 0 ? projectedLeftover(totals.leftover, plan) : null;
 
   return (
     <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
       <div className="flex flex-col gap-6">
         <ExpectedBalance amount={expected} opening={opening} />
-        <PeriodSummary period={period} totals={totals} spending={spending} />
+        <PeriodSummary period={period} totals={totals} projected={projected} spending={spending} />
         {reserves.active.length > 0 && <ReservesCard reserves={reserves.active} />}
       </div>
       <LatestTransactions transactions={transactions} partners={partners} />
@@ -100,13 +104,17 @@ function ExpectedBalance({ amount, opening }: { amount: number; opening: Opening
 function PeriodSummary({
   period,
   totals,
+  projected,
   spending,
 }: {
   period: Period;
   totals: Totals;
+  /** The Projected leftover, or null while the Period has no Plan. */
+  projected: number | null;
   spending: { category: SpendingCategory; amount: number }[];
 }) {
   const id = useId();
+  const projectedId = useId();
   return (
     <Card role="region" aria-labelledby={id}>
       <CardHeader>
@@ -114,6 +122,22 @@ function PeriodSummary({
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         <PeriodTotals totals={totals} />
+        {projected !== null && (
+          <div className="flex items-center justify-between gap-3 border-t pt-3">
+            <div className="flex flex-col gap-0.5">
+              <span id={projectedId} className="text-xs text-muted-foreground">
+                Sobra prevista
+              </span>
+              <span aria-labelledby={projectedId} className="font-semibold">
+                <SignedAmount amount={projected} kind="balance" />
+              </span>
+            </div>
+            <Link href="/plano" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+              Ver o plano
+              <ArrowRight />
+            </Link>
+          </div>
+        )}
         <SpendingByCategory rows={spending} variant="folded" />
       </CardContent>
     </Card>

@@ -43,9 +43,10 @@ export const partnerIds = {
   partnerB: "00000000-0000-4000-8000-00000000000b",
 } as const;
 
-/** Removes every Transaction and the Opening balance, bypassing RLS. */
+/** Removes every Planned item, Transaction and the Opening balance, bypassing RLS. */
 export async function resetLedger() {
   const db = await admin();
+  await db.from("planned_items").delete().not("id", "is", null);
   await db.from("transactions").delete().not("id", "is", null);
   await db.from("opening_balance").delete().eq("id", true);
 }

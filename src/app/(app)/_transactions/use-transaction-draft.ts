@@ -58,6 +58,12 @@ export const COUPLE = "";
 
 const isDate = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text);
 
+/** The Planned item a preset records, with the kind and Period its Transaction needs. */
+function plannedFrom(preset?: DraftPreset) {
+  if (!preset?.plannedItemId || !preset.period) return undefined;
+  return { id: preset.plannedItemId, kind: preset.kind, period: preset.period };
+}
+
 function initialValues(
   options: FormOptions,
   transaction?: Transaction,
@@ -65,23 +71,32 @@ function initialValues(
   preset?: DraftPreset,
 ) {
   const spender = transaction && spenderOf(transaction);
-  // A preset Reserve counts only while it is active.
-  const presetReserve = preset && options.reserves.some((r) => r.id === preset.reserveId);
+  // A preset Category or Reserve counts only while it is active.
+  const presetReserve = preset?.reserveId && options.reserves.some((r) => r.id === preset.reserveId);
+  const presetCategory = options.categories.find((c) => c.id === preset?.categoryId);
+  const presetEarner = options.partners.some((p) => p.id === preset?.earnerId);
+  // A preset Period counts while it's next to the date's, as the form allows.
+  const presetPeriod =
+    preset?.period && [-1, 0, 1].some((by) => shiftPeriod(periodOf(day), by) === preset.period);
+  const presetSpender = presetCategory
+    ? (defaultSpender(presetCategory, options.partnerId) ?? COUPLE)
+    : options.partnerId;
   return {
     kind: transaction?.kind ?? (preset?.kind ?? ("expense" as TransactionKind)),
-    amount: (transaction ? Math.abs(transaction.amount) : null) as AmountValue,
+    amount: (transaction ? Math.abs(transaction.amount) : (preset?.amount ?? null)) as AmountValue,
     refund: transaction ? transaction.kind === "expense" && transaction.amount < 0 : false,
-    categoryId: transaction?.category?.id ?? "",
-    reserveId: transaction?.reserve?.id ?? (presetReserve ? preset.reserveId : ""),
-    earnerId: transaction?.earner?.id ?? options.partnerId,
+    categoryId: transaction?.category?.id ?? (presetCategory ? presetCategory.id : ""),
+    reserveId: transaction?.reserve?.id ?? (presetReserve ? preset.reserveId! : ""),
+    earnerId: transaction?.earner?.id ?? (presetEarner ? preset!.earnerId! : options.partnerId),
     /** Partner id, or COUPLE. */
-    spenderId: spender && spender !== "couple" ? spender.id : spender ? COUPLE : options.partnerId,
+    spenderId:
+      spender && spender !== "couple" ? spender.id : spender ? COUPLE : presetSpender,
     /** Once a Partner picks the Spender, a change of Category keeps it. */
     // An Income never had one, so turning it into an Expense gets the default.
     spenderChosen: transaction?.kind === "expense",
     date: transaction?.date ?? day,
-    period: transaction?.period ?? periodOf(day),
-    description: transaction?.description ?? "",
+    period: transaction?.period ?? (presetPeriod ? preset!.period! : periodOf(day)),
+    description: transaction?.description ?? preset?.description ?? "",
   };
 }
 
@@ -102,19 +117,44 @@ export function useTransactionDraft(
     initialValues(options, transaction, options.today, preset),
   );
 
-  // A Reserve card's shortcut can arrive while the form is already open (the
-  // desktop entry row): switch to it, keeping whatever else was typed.
-  const presetKey = preset && `${preset.kind}:${preset.reserveId}`;
+  // The Planned item a new Transaction will fulfil ("Registrar"), until it is
+  // saved. It goes with the Transaction only while the draft still has the
+  // item's kind and Period, which is all the link needs.
+  const [planned, setPlanned] = useState(() => (transaction ? undefined : plannedFrom(preset)));
+  const [failure, setFailure] = useState<DraftFailure | null>(null);
+
+  // A Reserve card's shortcut or a Planned item's "Registrar" can arrive while
+  // the form is already open (the desktop entry row): switch to it. A Reserve
+  // card's keeps whatever else was typed; a Planned item's fills in the item.
+  const presetKey = preset && `${preset.kind}:${preset.reserveId}:${preset.plannedItemId}`;
   const [appliedPreset, setAppliedPreset] = useState(presetKey);
   if (presetKey !== appliedPreset) {
     setAppliedPreset(presetKey);
     if (preset && !transaction) {
-      const { kind, reserveId } = initialValues(options, undefined, options.today, preset);
-      setValues((v) => ({ ...v, kind, reserveId }));
+      const fresh = initialValues(options, undefined, options.today, preset);
+      setPlanned(plannedFrom(preset));
+      if (preset.plannedItemId) {
+        // A new draft: the last one's error no longer applies.
+        setValues(fresh);
+        setFailure(null);
+      } else {
+        setValues((v) => ({ ...v, kind: fresh.kind, reserveId: fresh.reserveId }));
+      }
     }
   }
-  const [failure, setFailure] = useState<DraftFailure | null>(null);
   const [pending, startTransition] = useTransition();
+
+  /**
+   * The Period a date files a new Transaction in: the date's own, or the
+   * Planned item's while it's recording one and that Period is next to the
+   * date's, so the link still holds.
+   */
+  const periodFor = (date: CalendarDate) => {
+    const own = periodOf(date);
+    return planned && [-1, 0, 1].some((by) => shiftPeriod(own, by) === planned.period)
+      ? planned.period
+      : own;
+  };
 
   // Today, kept current: the installed app can stay open past midnight. When
   // the day turns, a new Transaction still dated the old today moves with it.
@@ -127,7 +167,7 @@ export function useTransactionDraft(
     dayRef.current = now;
     setDay(now);
     if (!transaction) {
-      setValues((v) => (v.date === was ? { ...v, date: now, period: periodOf(now) } : v));
+      setValues((v) => (v.date === was ? { ...v, date: now, period: periodFor(now) } : v));
     }
     return now;
   };
@@ -146,7 +186,7 @@ export function useTransactionDraft(
 
   const changeDate = (date: string) =>
     // A new date puts the Transaction back in that date's Period.
-    setValues((v) => ({ ...v, date, period: isDate(date) ? periodOf(date) : v.period }));
+    setValues((v) => ({ ...v, date, period: isDate(date) ? periodFor(date) : v.period }));
 
   const changeCategory = (categoryId: string) =>
     setValues((v) => {
@@ -189,6 +229,7 @@ export function useTransactionDraft(
    */
   const resetForNext = () => {
     const now = syncDay();
+    setPlanned(undefined);
     setValues((v) => {
       const date = isDate(v.date) ? v.date : now;
       return { ...initialValues(options, undefined, now), kind: v.kind, date, period: periodOf(date) };
@@ -200,6 +241,12 @@ export function useTransactionDraft(
     setValues(initialValues(options, transaction, syncDay()));
     setFailure(null);
   };
+
+  // The Planned item to link on saving, while the draft can still fulfil it.
+  const linksTo =
+    planned && values.kind === planned.kind && values.period === planned.period
+      ? planned.id
+      : undefined;
 
   /**
    * Saves the draft. A new Transaction is confirmed with "Desfazer"; then
@@ -217,6 +264,7 @@ export function useTransactionDraft(
       reserveId: values.reserveId,
       earnerId: values.earnerId,
       spenderId: values.spenderId,
+      plannedItemId: linksTo,
     };
     startTransition(async () => {
       let result;
@@ -230,7 +278,15 @@ export function useTransactionDraft(
         return;
       }
       if (!result.ok) {
-        setFailure(result);
+        if (result.field === "plannedItemId") {
+          // The Planned item can no longer take this link (deleted, or
+          // fulfilled by another Transaction meanwhile): the next save records
+          // the Transaction on its own.
+          setPlanned(undefined);
+          setFailure({ error: result.error });
+        } else {
+          setFailure(result);
+        }
         return;
       }
       setFailure(null);
@@ -238,7 +294,8 @@ export function useTransactionDraft(
         toast.success("Transação salva");
       } else {
         const saved = result.id;
-        toast.success("Transação salva", {
+        const unlinked = planned && !linksTo;
+        toast.success(unlinked ? "Transação salva, sem vínculo com o plano" : "Transação salva", {
           action: { label: "Desfazer", onClick: () => undo(saved) },
         });
       }

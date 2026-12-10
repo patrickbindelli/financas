@@ -12,12 +12,12 @@ import {
 } from "@/lib/categories/categories";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export type CategoryFormState = { ok?: boolean; error?: string };
+export type CategoryFormState = { ok?: boolean; error?: string; id?: string };
 
 const done = (result: CategoryResult): CategoryFormState => {
   if (!result.ok) return { error: result.error };
   refresh();
-  return { ok: true };
+  return { ok: true, id: "category" in result ? result.category.id : undefined };
 };
 
 // Unchecked here: `createCategory` and `updateCategory` validate every field.

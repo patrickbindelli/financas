@@ -63,21 +63,22 @@ export type CategoryColor = (typeof CATEGORY_COLORS)[number];
 
 /**
  * Tailwind classes per colour, written out in full so Tailwind finds them.
- * `chip`: tinted background with readable text. `swatch`: solid fill.
+ * `chip`: tinted background with readable text. `text`: the colour as text
+ * only, for quieter places. `swatch`: solid fill.
  */
-export const COLOR_CLASSES: Record<CategoryColor, { chip: string; swatch: string }> = {
-  slate: { chip: "bg-cat-slate/15 text-cat-slate", swatch: "bg-cat-slate" },
-  red: { chip: "bg-cat-red/15 text-cat-red", swatch: "bg-cat-red" },
-  orange: { chip: "bg-cat-orange/15 text-cat-orange", swatch: "bg-cat-orange" },
-  amber: { chip: "bg-cat-amber/15 text-cat-amber", swatch: "bg-cat-amber" },
-  yellow: { chip: "bg-cat-yellow/15 text-cat-yellow", swatch: "bg-cat-yellow" },
-  green: { chip: "bg-cat-green/15 text-cat-green", swatch: "bg-cat-green" },
-  teal: { chip: "bg-cat-teal/15 text-cat-teal", swatch: "bg-cat-teal" },
-  cyan: { chip: "bg-cat-cyan/15 text-cat-cyan", swatch: "bg-cat-cyan" },
-  blue: { chip: "bg-cat-blue/15 text-cat-blue", swatch: "bg-cat-blue" },
-  violet: { chip: "bg-cat-violet/15 text-cat-violet", swatch: "bg-cat-violet" },
-  purple: { chip: "bg-cat-purple/15 text-cat-purple", swatch: "bg-cat-purple" },
-  pink: { chip: "bg-cat-pink/15 text-cat-pink", swatch: "bg-cat-pink" },
+export const COLOR_CLASSES: Record<CategoryColor, { chip: string; text: string; swatch: string }> = {
+  slate: { chip: "bg-cat-slate/15 text-cat-slate", text: "text-cat-slate", swatch: "bg-cat-slate" },
+  red: { chip: "bg-cat-red/15 text-cat-red", text: "text-cat-red", swatch: "bg-cat-red" },
+  orange: { chip: "bg-cat-orange/15 text-cat-orange", text: "text-cat-orange", swatch: "bg-cat-orange" },
+  amber: { chip: "bg-cat-amber/15 text-cat-amber", text: "text-cat-amber", swatch: "bg-cat-amber" },
+  yellow: { chip: "bg-cat-yellow/15 text-cat-yellow", text: "text-cat-yellow", swatch: "bg-cat-yellow" },
+  green: { chip: "bg-cat-green/15 text-cat-green", text: "text-cat-green", swatch: "bg-cat-green" },
+  teal: { chip: "bg-cat-teal/15 text-cat-teal", text: "text-cat-teal", swatch: "bg-cat-teal" },
+  cyan: { chip: "bg-cat-cyan/15 text-cat-cyan", text: "text-cat-cyan", swatch: "bg-cat-cyan" },
+  blue: { chip: "bg-cat-blue/15 text-cat-blue", text: "text-cat-blue", swatch: "bg-cat-blue" },
+  violet: { chip: "bg-cat-violet/15 text-cat-violet", text: "text-cat-violet", swatch: "bg-cat-violet" },
+  purple: { chip: "bg-cat-purple/15 text-cat-purple", text: "text-cat-purple", swatch: "bg-cat-purple" },
+  pink: { chip: "bg-cat-pink/15 text-cat-pink", text: "text-cat-pink", swatch: "bg-cat-pink" },
 };
 
 /** pt-BR names, for the colour picker's accessible labels. */
