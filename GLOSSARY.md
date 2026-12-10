@@ -120,11 +120,15 @@ The date a Planned income is expected to arrive, or a Planned contribution to be
 _Avoid_: Forecast date, payday
 
 **Budget**:
-The amount planned for one Variable Category within a Period, to be spent down by many Expenses. The Card bill's Category has no Budget: a Card bill is a Planned bill.
+The amount planned for one Variable Category within a Period, to be spent down by many Expenses: those in that Category and Period that fulfil no Planned bill. A Category has at most one Budget per Period; to track two kinds of spending apart, give each its own Category. A Budget is not a Planned item: it is never pending, fulfilled or Late. The Card bill's Category has no Budget: a Card bill is a Planned bill. So is any bill paid once, even when its amount is only an estimate.
 _Avoid_: Limit, cap, envelope
 
 **Planned contribution**:
 The amount a Plan intends to move into a given Reserve during a Period.
+
+**Difference**:
+How far reality moved from the Plan, signed by its effect on the Leftover: for a fulfilled Planned item, between its Transaction and the planned amount; for a Budget once its Period is over, between what was spent and the Budget. A Planned bill paid R$ 32 above plan has a Difference of −R$ 32. Pending items have none.
+_Avoid_: Variance, deviation, savings, economia
 
 ## The leftover
 

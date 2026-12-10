@@ -15,7 +15,7 @@ import {
   getOpeningBalance,
   type OpeningBalance,
 } from "@/lib/opening-balance/opening-balance";
-import { listPlan, projectedLeftover } from "@/lib/plan/plan";
+import { listBudgets, listPlan, projectedLeftover } from "@/lib/plan/plan";
 import { listReserves, type Reserve } from "@/lib/reserves/reserves";
 import { withPartner } from "@/db/with-partner";
 import { groupByDay } from "@/lib/transactions/display";
@@ -57,16 +57,20 @@ async function Summary() {
     if (!opening || expected === null) return <OpeningBalanceSetup today={today()} />;
 
     const period = currentPeriod();
-    const [totals, spending, transactions, partners, reserves, plan] = await Promise.all([
+    const [totals, spending, transactions, partners, reserves, plan, budgets] = await Promise.all([
       getTotals(db, period),
       getSpendingByCategory(db, period),
       listPeriod(db, period),
       listPartners(db),
       listReserves(db),
       listPlan(db, period),
+      listBudgets(db, period),
     ]);
-    // Shown once the Current Period has a Plan.
-    const projected = plan.length > 0 ? projectedLeftover(totals.leftover, plan) : null;
+    // Shown once the Current Period has a Plan: Planned items or Budgets.
+    const projected =
+      plan.length > 0 || budgets.length > 0
+        ? projectedLeftover(totals.leftover, plan, budgets)
+        : null;
 
     return (
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">

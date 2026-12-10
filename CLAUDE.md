@@ -36,6 +36,7 @@ Single-context: one root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain
 - While working: typecheck + the relevant test file only.
   Name e2e files by path (`pnpm test:e2e tests/e2e/home.spec.ts`):
   filters match the absolute path, so a bare `home` matches every file.
-- Full suite once, at the end.
+- Full suite once, at the end. Not again after review fixes or before
+  committing: typecheck + the relevant test files only.
 - If a test fails twice for setup or environment reasons,
   stop and tell me.

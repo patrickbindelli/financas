@@ -78,18 +78,18 @@ export async function attempt<T>(
 export const TEST_PREFIX = "Teste";
 
 export async function deleteTestCategories() {
-  // Transactions and Planned items refer to Categories, so they go first.
+  // Budgets, Transactions and Planned items refer to Categories, so they go first.
   await resetLedger();
   await db.delete(schema.categories).where(like(schema.categories.name, `${TEST_PREFIX}%`));
 }
 
 /**
- * Removes every Planned item, Transaction, Reserve and Balance adjustment, and
+ * Removes every Budget, Planned item, Transaction, Reserve and Balance adjustment, and
  * the Opening balance. A truncate fires no row triggers, so no rule about a
  * Reserve's balance or an archived Reserve gets in the way.
  */
 export async function resetLedger() {
   await db.execute(
-    sql`truncate public.planned_items, public.balance_adjustments, public.transactions, public.reserves, public.opening_balance`,
+    sql`truncate public.budgets, public.planned_items, public.balance_adjustments, public.transactions, public.reserves, public.opening_balance`,
   );
 }

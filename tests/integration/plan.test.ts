@@ -7,10 +7,12 @@ import { setOpeningBalance } from "@/lib/opening-balance/opening-balance";
 import {
   copyChoices,
   copyFromPrevious,
+  createBudget,
   createPlannedItem,
   deletePlannedItem,
   link,
   linkCandidates,
+  listBudgets,
   listPlan,
 } from "@/lib/plan/plan";
 import { createReserve } from "@/lib/reserves/reserves";
@@ -20,6 +22,7 @@ import { db, resetLedger, run } from "./db";
 
 const ana = "partnerA";
 let moradia: string;
+let mercado: string;
 
 function daysAgo(n: number): CalendarDate {
   const [year, month, day] = today().split("-").map(Number);
@@ -35,6 +38,11 @@ beforeAll(async () => {
     .from(categories)
     .where(eq(categories.name, "Moradia"));
   moradia = row.id;
+  const [other] = await db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(eq(categories.name, "Mercado"));
+  mercado = other.id;
 });
 beforeEach(resetLedger);
 afterAll(resetLedger);
@@ -151,7 +159,7 @@ describe("recording a Planned item", () => {
 });
 
 describe("copyFromPrevious", () => {
-  it("copies chosen items with their dates moved, and refuses copying one twice", async () => {
+  it("copies chosen items and Budgets together, and refuses copying one twice", async () => {
     await opened();
     const created = await run(ana, createPlannedItem, period(), {
       kind: "bill",
@@ -161,26 +169,36 @@ describe("copyFromPrevious", () => {
       categoryId: moradia,
     });
     if (!created.ok) throw new Error(created.error);
+    const budget = await run(ana, createBudget, period(), { categoryId: mercado, amount: "800,00" });
+    if (!budget.ok) throw new Error(budget.error);
 
-    const [choice] = await run(ana, copyChoices, period(1));
-    expect(choice).toMatchObject({ state: "available", preselected: true, archived: null });
+    const choices = await run(ana, copyChoices, period(1));
+    expect(choices).toMatchObject([
+      { type: "item", state: "available", preselected: true, archived: null },
+      { type: "budget", state: "available", preselected: true, archived: null },
+    ]);
     expect(await run(ana, copyFromPrevious, period(1), [])).toEqual({
       ok: false,
       error: "Escolha ao menos um item.",
     });
-    expect(await run(ana, copyFromPrevious, period(1), [{ sourceId: created.id }])).toEqual({
-      ok: true,
-      count: 1,
-    });
+    expect(
+      await run(ana, copyFromPrevious, period(1), [
+        { sourceId: created.id },
+        { sourceId: budget.id },
+      ]),
+    ).toEqual({ ok: true, count: 2 });
     const [copy] = await run(ana, listPlan, period(1));
     expect(copy).toMatchObject({ name: "Aluguel", date: tenth(period(1)), copiedFrom: created.id });
     expect(copy.link).toBeNull();
+    expect(await run(ana, listBudgets, period(1))).toMatchObject([
+      { categoryId: mercado, amount: 80_000, copiedFrom: budget.id },
+    ]);
 
-    expect((await run(ana, copyChoices, period(1)))[0]).toMatchObject({
-      state: "copied",
-      preselected: false,
-    });
-    expect(await run(ana, copyFromPrevious, period(1), [{ sourceId: created.id }])).toEqual({
+    expect(await run(ana, copyChoices, period(1))).toMatchObject([
+      { state: "copied", preselected: false },
+      { state: "copied", preselected: false },
+    ]);
+    expect(await run(ana, copyFromPrevious, period(1), [{ sourceId: budget.id }])).toEqual({
       ok: false,
       error: "Algum desses itens já foi copiado. Atualize a lista.",
     });

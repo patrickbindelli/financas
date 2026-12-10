@@ -36,6 +36,20 @@
       "when": 1796917093197,
       "tag": "0004_sign_in_attempt_id",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796922503095,
+      "tag": "0005_budgets",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796922524007,
+      "tag": "0006_budgets_rules",
+      "breakpoints": true
     }
   ]
 }

@@ -75,6 +75,13 @@ export const messages = {
   planCopySource: "Só dá para copiar itens do período anterior.",
   planAlreadyCopied: "Algum desses itens já foi copiado. Atualize a lista.",
   planCopyNothingChosen: "Escolha ao menos um item.",
+  budgetCategoryFixed: "Orçamentos são só para categorias variáveis. Escolha outra.",
+  budgetCategoryCardBill:
+    "O cartão de crédito entra no plano como conta, não como orçamento. Escolha outra categoria.",
+  budgetCategoryTaken: "Esta categoria já tem orçamento neste mês.",
+  budgetGone: "Esse orçamento não existe mais. Outra pessoa pode tê-lo excluído.",
+  categoryBudgeted:
+    "Esta categoria tem orçamento no mês atual ou no próximo. Exclua o orçamento antes.",
   concurrentChange: "Outra pessoa mudou isso ao mesmo tempo. Tente de novo.",
   offline: "Sem conexão. Não foi possível salvar; tente de novo quando a internet voltar.",
   unexpected: "Algo deu errado. Tente novamente.",

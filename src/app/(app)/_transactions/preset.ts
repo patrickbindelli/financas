@@ -1,11 +1,11 @@
 import type { Period } from "@/lib/dates/dates";
 import type { Centavos } from "@/lib/money/money";
-import type { PlannedItem } from "@/lib/plan/plan";
+import type { Budget, PlannedItem } from "@/lib/plan/plan";
 import type { TransactionKind } from "@/lib/transactions/transactions";
 
 /**
- * What the form opens with: a Reserve card's "Guardar" or "Resgatar", or a
- * Planned item's "Registrar". A Category or Reserve that is no longer active
+ * What the form opens with: a Reserve card's "Guardar" or "Resgatar", a
+ * Planned item's "Registrar", or a Budget's "Lançar". A Category or Reserve that is no longer active
  * is left out, and the form asks for one.
  */
 export type DraftPreset = {
@@ -69,4 +69,21 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  */
 export function plannedItemFrom(plano: string | string[] | null | undefined): string | undefined {
   return typeof plano === "string" && UUID.test(plano) ? plano : undefined;
+}
+
+/**
+ * `?orcamento=<id>`, as a Budget's "Lançar" links to `/adicionar` and
+ * `/transacoes?novo=1`. Anything that isn't an id is ignored.
+ */
+export function budgetFrom(orcamento: string | string[] | null | undefined): string | undefined {
+  return typeof orcamento === "string" && UUID.test(orcamento) ? orcamento : undefined;
+}
+
+/**
+ * "Lançar" on a Budget: an Expense in its Category, counting toward its
+ * Period. The date stays today, with no amount or description. The Expense
+ * isn't linked to the Budget: it spends it by its Category and Period.
+ */
+export function budgetPreset(budget: Pick<Budget, "categoryId" | "period">): DraftPreset {
+  return { kind: "expense", categoryId: budget.categoryId, period: budget.period };
 }

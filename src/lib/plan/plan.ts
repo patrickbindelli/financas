@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { type DbError, dbError } from "@/db/errors";
 import type { PartnerDb } from "@/db/partner";
-import { categories, partners, plannedItems, reserves, transactions } from "@/db/schema";
+import { budgets, categories, partners, plannedItems, reserves, transactions } from "@/db/schema";
 
 import type { Category } from "@/lib/categories/categories";
 import {
@@ -56,58 +56,157 @@ export type PlannedItem = {
 };
 
 /**
+ * A Budget: the amount a Plan sets for one Variable Category's day-to-day
+ * spending. Not a Planned item: it is never pending, fulfilled or Late.
+ */
+export type Budget = {
+  id: string;
+  period: Period;
+  categoryId: string;
+  /** Positive. */
+  amount: Centavos;
+  copiedFrom: string | null;
+  /**
+   * The signed sum of the Expenses in its Category that count toward its
+   * Period and fulfil no Planned bill. A refund lowers it.
+   */
+  spent: Centavos;
+};
+
+type BudgetAmounts = Pick<Budget, "amount" | "spent">;
+
+/** What a Budget has left to spend: never below zero. */
+export function budgetLeft(budget: BudgetAmounts): Centavos {
+  return Math.max(budget.amount - budget.spent, 0);
+}
+
+/**
  * The Leftover a Period is heading for: what it has now, plus the incomes still
- * to come, minus the bills and contributions still to go out. A fulfilled item
- * counts only through its Transaction, which the Leftover already holds.
+ * to come, minus the bills and contributions still to go out, minus what the
+ * Budgets have left. A fulfilled item counts only through its Transaction, which
+ * the Leftover already holds.
  */
 export function projectedLeftover(
   leftover: Centavos,
   items: readonly Pick<PlannedItem, "kind" | "amount" | "link">[],
+  budgets: readonly BudgetAmounts[] = [],
 ): Centavos {
-  return projectedParts(leftover, items).projected;
+  return projectedParts(leftover, items, budgets).projected;
 }
 
 /**
  * The Projected leftover as the sum the Plan page shows: the Leftover so far,
  * plus the incomes still to come, minus the bills still to pay, minus the
- * contributions still to make.
+ * contributions still to make, minus what the Budgets have left ("A gastar").
  */
 export function projectedParts(
   leftover: Centavos,
   items: readonly Pick<PlannedItem, "kind" | "amount" | "link">[],
+  budgets: readonly BudgetAmounts[] = [],
 ) {
   const summary = planSummary(items);
   const toCome = summary.income.pending;
   const toPay = summary.bill.pending;
   const toSetAside = summary.contribution.pending;
+  const toSpend = budgets.reduce((sum, budget) => sum + budgetLeft(budget), 0);
   return {
     soFar: leftover,
     toCome,
     toPay,
     toSetAside,
-    projected: leftover + toCome - toPay - toSetAside,
+    toSpend,
+    projected: leftover + toCome - toPay - toSetAside - toSpend,
   };
 }
 
-/** Per kind: the planned total, the total of linked Transactions, and what's still pending. */
-export type PlanTotals = { planned: Centavos; actual: Centavos; pending: Centavos };
+/**
+ * How far a fulfilled item's Transaction moved from the plan, signed by its
+ * effect on the Leftover: more income is positive, a bill or contribution
+ * above plan is negative. Null while the item is pending.
+ */
+export function difference(item: Pick<PlannedItem, "kind" | "amount" | "link">): Centavos | null {
+  if (!item.link) return null;
+  return item.kind === "income" ? item.link.amount - item.amount : item.amount - item.link.amount;
+}
+
+/** A Budget's Difference: what it left unspent, negative when overspent. */
+export function budgetDifference(budget: BudgetAmounts): Centavos {
+  return budget.amount - budget.spent;
+}
+
+export type DifferenceTone = "done" | "late" | "neutral";
 
 /**
- * A Plan's planned total per kind, against the total of the Transactions
- * linked to its items, and the planned amount of the items still pending.
+ * The colour a Difference is shown in: green when it helps the Leftover, red
+ * when it hurts. A contribution's has none: money set aside isn't lost.
+ */
+export function differenceTone(kind: PlannedItemKind | "budget", value: Centavos): DifferenceTone {
+  if (kind === "contribution" || value === 0) return "neutral";
+  return value > 0 ? "done" : "late";
+}
+
+/**
+ * Per kind: the planned total, the planned total of the fulfilled items
+ * against what their Transactions came to, the sum of their Differences, and
+ * the planned total still pending (for a past Period: never fulfilled).
+ */
+export type PlanTotals = {
+  planned: Centavos;
+  fulfilledPlanned: Centavos;
+  actual: Centavos;
+  difference: Centavos;
+  pending: Centavos;
+};
+
+/** A Plan's Budgets: planned, spent, left to spend, and the Difference. */
+export type BudgetTotals = {
+  planned: Centavos;
+  spent: Centavos;
+  /** The sum of what each Budget has left, never below zero per Budget. */
+  left: Centavos;
+  difference: Centavos;
+};
+
+export type PlanSummary = Record<PlannedItemKind, PlanTotals> & { budgets: BudgetTotals };
+
+const noTotals = (): PlanTotals => ({
+  planned: 0,
+  fulfilledPlanned: 0,
+  actual: 0,
+  difference: 0,
+  pending: 0,
+});
+
+/**
+ * A Plan's totals per kind and for its Budgets. The group headers, the
+ * summary and the past-Period comparison all read from here.
  */
 export function planSummary(
   items: readonly Pick<PlannedItem, "kind" | "amount" | "link">[],
-): Record<PlannedItemKind, PlanTotals> {
-  const summary = {
-    income: { planned: 0, actual: 0, pending: 0 },
-    bill: { planned: 0, actual: 0, pending: 0 },
-    contribution: { planned: 0, actual: 0, pending: 0 },
+  budgets: readonly BudgetAmounts[] = [],
+): PlanSummary {
+  const summary: PlanSummary = {
+    income: noTotals(),
+    bill: noTotals(),
+    contribution: noTotals(),
+    budgets: { planned: 0, spent: 0, left: 0, difference: 0 },
   };
   for (const item of items) {
-    summary[item.kind].planned += item.amount;
-    summary[item.kind].actual += item.link?.amount ?? 0;
-    if (!item.link) summary[item.kind].pending += item.amount;
+    const totals = summary[item.kind];
+    totals.planned += item.amount;
+    if (item.link) {
+      totals.fulfilledPlanned += item.amount;
+      totals.actual += item.link.amount;
+      totals.difference += difference(item) ?? 0;
+    } else {
+      totals.pending += item.amount;
+    }
+  }
+  for (const budget of budgets) {
+    summary.budgets.planned += budget.amount;
+    summary.budgets.spent += budget.spent;
+    summary.budgets.left += budgetLeft(budget);
+    summary.budgets.difference += budgetDifference(budget);
   }
   return summary;
 }
@@ -260,6 +359,60 @@ export async function linkCandidates(
   return transactions.filter((t) => t.plannedItemId === null && qualifiesFor(item, t));
 }
 
+/** A Budget with its Category chip, and whether that Category is still Variable. */
+export type BudgetEntry = Budget & { category: Chip<Category> & { variable: boolean } };
+
+/** Budgets with what each has spent and its Category chip. */
+function selectBudgets(db: PartnerDb, period: Period) {
+  // Signed amounts (ADR 0004): a refund is a negative Expense. An Expense
+  // fulfilling a Planned bill counts toward that bill instead.
+  const spent = db
+    .select({
+      categoryId: transactions.categoryId,
+      spent: sql<number>`sum(${transactions.amount})`.mapWith(Number).as("spent"),
+    })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.kind, "expense"),
+        eq(transactions.period, period),
+        isNull(transactions.plannedItemId),
+      ),
+    )
+    .groupBy(transactions.categoryId)
+    .as("spent");
+  return db
+    .select({
+      id: budgets.id,
+      period: budgets.period,
+      categoryId: budgets.categoryId,
+      amount: budgets.amount,
+      copiedFrom: budgets.copiedFrom,
+      spent: sql<number>`coalesce(${spent.spent}, 0)`.mapWith(Number),
+      category: {
+        id: categories.id,
+        name: categories.name,
+        color: categories.color,
+        icon: categories.icon,
+        archivedAt: categories.archivedAt,
+        kind: categories.kind,
+      },
+    })
+    .from(budgets)
+    .innerJoin(categories, eq(categories.id, budgets.categoryId))
+    .leftJoin(spent, eq(spent.categoryId, budgets.categoryId))
+    .where(eq(budgets.period, period));
+}
+
+/** A Period's Budgets, each with what it has spent, sorted by Category name. */
+export async function listBudgets(db: PartnerDb, period: Period): Promise<BudgetEntry[]> {
+  const rows = await selectBudgets(db, period).orderBy(asc(categories.name));
+  return rows.map(({ category, ...row }) => ({
+    ...row,
+    category: { ...toChip<Category>(category)!, variable: category.kind === "variable" },
+  }));
+}
+
 // Writing -----------------------------------------------------------------------
 
 const fail = <F extends string>(error: string, field?: F): Failure<F> => ({
@@ -345,6 +498,8 @@ const REFUSALS: Record<string, Failure<PlannedItemField>> = {
   plan_copy_source: fail(messages.planCopySource),
   category_archived: fail(messages.categoryArchived, "categoryId"),
   reserve_archived: fail(messages.reserveArchived, "reserveId"),
+  budget_category_fixed: fail(messages.budgetCategoryFixed, "categoryId"),
+  budget_category_card_bill: fail(messages.budgetCategoryCardBill, "categoryId"),
 };
 
 /** Marks a write that matched no row: the other Partner removed it meanwhile. */
@@ -392,7 +547,12 @@ function failure<F extends string>(
     if (text.includes("planned_items_one_contribution_per_reserve")) {
       return fail(messages.planReserveTaken, "reserveId" as F);
     }
-    if (text.includes("planned_items_copied_from_key")) return fail(messages.planAlreadyCopied);
+    if (text.includes("budgets_one_per_category")) {
+      return fail(messages.budgetCategoryTaken, "categoryId" as F);
+    }
+    if (text.includes("planned_items_copied_from_key") || text.includes("budgets_copied_from_key")) {
+      return fail(messages.planAlreadyCopied);
+    }
     if (text.includes("transactions_planned_item_id_key")) return fail(messages.planLinkTaken);
   }
   const known = error.message ? REFUSALS[error.message] : undefined;
@@ -449,6 +609,74 @@ export async function deletePlannedItem(
   );
   if (!result.ok) return failure(result.error);
   return { ok: true };
+}
+
+/** What the Budget form sends, as typed. */
+export type BudgetInput = {
+  categoryId: string;
+  /** Unsigned, as typed: `800,00`. */
+  amount: string;
+};
+export type BudgetField = keyof BudgetInput;
+export type BudgetResult = { ok: true; id: string } | Failure<BudgetField>;
+
+const budgetInput = z.object({
+  categoryId: z.string(messages.categoryRequired).trim().min(1, messages.categoryRequired),
+  amount: typedAmount({ allowZero: false }),
+});
+
+const BUDGET_GONE = { gone: messages.budgetGone };
+
+/** Adds a Budget to a Period's Plan. */
+export async function createBudget(
+  db: PartnerDb,
+  period: Period,
+  values: BudgetInput,
+): Promise<BudgetResult> {
+  const parsed = budgetInput.safeParse(values);
+  if (!parsed.success) return firstIssue<BudgetField>(parsed.error);
+  const result = await writeOne(db, (tx) =>
+    tx
+      .insert(budgets)
+      .values({ ...parsed.data, period })
+      .returning({ id: budgets.id }),
+  );
+  if (!result.ok) return failure(result.error, BUDGET_GONE);
+  return { ok: true, id: result.rows[0].id };
+}
+
+/** Changes a Budget's Category or amount. It stays in its Period. */
+export async function updateBudget(
+  db: PartnerDb,
+  id: string,
+  values: BudgetInput,
+): Promise<BudgetResult> {
+  const parsed = budgetInput.safeParse(values);
+  if (!parsed.success) return firstIssue<BudgetField>(parsed.error);
+  const result = await writeOne(db, (tx) =>
+    tx.update(budgets).set(parsed.data).where(eq(budgets.id, id)).returning({ id: budgets.id }),
+  );
+  if (!result.ok) return failure(result.error, BUDGET_GONE);
+  return { ok: true, id: result.rows[0].id };
+}
+
+/** Removes a Budget. Its Expenses stay. */
+export async function deleteBudget(db: PartnerDb, id: string): Promise<{ ok: true } | Failure> {
+  const result = await writeOne(db, (tx) =>
+    tx.delete(budgets).where(eq(budgets.id, id)).returning({ id: budgets.id }),
+  );
+  if (!result.ok) return failure(result.error, BUDGET_GONE);
+  return { ok: true };
+}
+
+/** One Budget with what it has spent, or null. */
+export async function getBudget(db: PartnerDb, id: string): Promise<BudgetEntry | null> {
+  const [row] = await db
+    .select({ period: budgets.period })
+    .from(budgets)
+    .where(eq(budgets.id, id));
+  if (!row) return null;
+  return (await listBudgets(db, row.period)).find((budget) => budget.id === id) ?? null;
 }
 
 /** Links a recorded Transaction to a pending item. */
@@ -547,38 +775,69 @@ export type CopyState =
   /** Its copy is already in this Plan: "já copiado". */
   | "copied"
   /** A contribution to a Reserve this Plan already plans. */
-  | "reserve-planned";
+  | "reserve-planned"
+  /** A Budget for a Category this Plan already budgets. */
+  | "category-planned";
 
-export type CopyChoice = {
-  source: PlanEntry;
+type CopyChoiceBase = {
   state: CopyState;
-  /** Chosen in advance: every available item when the Plan is empty, none otherwise. */
+  /** Chosen in advance: every available one when the Plan is empty, none otherwise. */
   preselected: boolean;
+};
+
+/** A Planned item to copy. */
+export type ItemCopyChoice = CopyChoiceBase & {
+  type: "item";
+  source: PlanEntry;
   /** The source's Category or Reserve is archived: a copy needs another, or none is made. */
   archived: "category" | "reserve" | null;
   /** Where the copy's date lands. */
   date: CalendarDate;
 };
 
-/** The copy picker's rows, from the previous Period's items and this Plan's. */
+/** A Budget to copy. */
+export type BudgetCopyChoice = CopyChoiceBase & {
+  type: "budget";
+  source: BudgetEntry;
+  /**
+   * The source's Category is archived, or no longer Variable: a copy needs
+   * another, or none is made.
+   */
+  archived: "category" | "not-variable" | null;
+};
+
+export type CopyChoice = ItemCopyChoice | BudgetCopyChoice;
+
+/**
+ * The copy picker's rows, from the previous Period's items and Budgets and
+ * this Plan's.
+ */
 export function copyChoicesFrom(
   previous: readonly PlanEntry[],
   current: readonly Pick<PlannedItem, "kind" | "reserveId" | "copiedFrom">[],
+  previousBudgets: readonly BudgetEntry[] = [],
+  currentBudgets: readonly Pick<Budget, "categoryId" | "copiedFrom">[] = [],
 ): CopyChoice[] {
-  const copied = new Set(current.map((item) => item.copiedFrom).filter(Boolean));
-  const planned = new Set(
+  const copied = new Set(
+    [...current, ...currentBudgets].map((item) => item.copiedFrom).filter(Boolean),
+  );
+  const plannedReserves = new Set(
     current.filter((item) => item.kind === "contribution").map((item) => item.reserveId),
   );
-  return previous.map((source) => {
+  const budgeted = new Set(currentBudgets.map((budget) => budget.categoryId));
+  const empty = current.length === 0 && currentBudgets.length === 0;
+
+  const items = previous.map((source): ItemCopyChoice => {
     const state: CopyState = copied.has(source.id)
       ? "copied"
-      : source.kind === "contribution" && planned.has(source.reserveId)
+      : source.kind === "contribution" && plannedReserves.has(source.reserveId)
         ? "reserve-planned"
         : "available";
     return {
+      type: "item",
       source,
       state,
-      preselected: current.length === 0 && state === "available",
+      preselected: empty && state === "available",
       archived: source.category?.archived
         ? "category"
         : source.reserve?.archived
@@ -587,18 +846,43 @@ export function copyChoicesFrom(
       date: nextPeriodDate(source.date),
     };
   });
+  const budgetChoices = previousBudgets.map((source): BudgetCopyChoice => {
+    const state: CopyState = copied.has(source.id)
+      ? "copied"
+      : budgeted.has(source.categoryId)
+        ? "category-planned"
+        : "available";
+    return {
+      type: "budget",
+      source,
+      state,
+      preselected: empty && state === "available",
+      archived: source.category.archived
+        ? "category"
+        : !source.category.variable
+          ? "not-variable"
+          : null,
+    };
+  });
+  return [...items, ...budgetChoices];
 }
 
 /** The copy picker for a Period's Plan. */
 export async function copyChoices(db: PartnerDb, period: Period): Promise<CopyChoice[]> {
-  const [previous, current] = await Promise.all([
-    listPlan(db, shiftPeriod(period, -1)),
+  const before = shiftPeriod(period, -1);
+  const [previous, current, previousBudgets, currentBudgets] = await Promise.all([
+    listPlan(db, before),
     listPlan(db, period),
+    listBudgets(db, before),
+    listBudgets(db, period),
   ]);
-  return copyChoicesFrom(previous, current);
+  return copyChoicesFrom(previous, current, previousBudgets, currentBudgets);
 }
 
-/** A chosen item, with the active Category or Reserve replacing an archived one. */
+/**
+ * A chosen item or Budget, by its id, with the active Category or Reserve
+ * replacing an archived one (or, for a Budget, a Category no longer Variable).
+ */
 export type CopyInput = { sourceId: string; categoryId?: string; reserveId?: string };
 
 const copyInput = z
@@ -613,8 +897,9 @@ const copyInput = z
   .min(1, messages.planCopyNothingChosen);
 
 /**
- * Copies chosen items of the previous Period into this one's Plan, pending,
- * all in one statement: either every copy is made or none is.
+ * Copies chosen items and Budgets of the previous Period into this one's Plan,
+ * items pending, all in one database transaction: either every copy is made or
+ * none is.
  */
 export async function copyFromPrevious(
   db: PartnerDb,
@@ -624,35 +909,62 @@ export async function copyFromPrevious(
   const parsed = copyInput.safeParse(choices);
   if (!parsed.success) return firstIssue(parsed.error);
 
-  const sources = new Map(
-    (await listPlan(db, shiftPeriod(period, -1))).map((item) => [item.id, item]),
-  );
-  const rows: (typeof plannedItems.$inferInsert & { copiedFrom: string })[] = [];
+  const before = shiftPeriod(period, -1);
+  const [previousItems, previousBudgets] = await Promise.all([
+    listPlan(db, before),
+    listBudgets(db, before),
+  ]);
+  const items = new Map(previousItems.map((item) => [item.id, item]));
+  const sourceBudgets = new Map(previousBudgets.map((budget) => [budget.id, budget]));
+  const itemRows: (typeof plannedItems.$inferInsert & { copiedFrom: string })[] = [];
+  const budgetRows: (typeof budgets.$inferInsert & { copiedFrom: string })[] = [];
   for (const choice of parsed.data) {
-    const source = sources.get(choice.sourceId);
-    if (!source) return fail(messages.planItemGone);
-    rows.push({
-      period,
-      kind: source.kind,
-      name: source.name,
-      amount: source.amount,
-      date: nextPeriodDate(source.date),
-      earnerId: source.earnerId,
-      categoryId: source.kind === "bill" ? (choice.categoryId ?? source.categoryId) : null,
-      reserveId: source.kind === "contribution" ? (choice.reserveId ?? source.reserveId) : null,
-      copiedFrom: source.id,
-    });
+    const source = items.get(choice.sourceId);
+    const budget = sourceBudgets.get(choice.sourceId);
+    if (source) {
+      itemRows.push({
+        period,
+        kind: source.kind,
+        name: source.name,
+        amount: source.amount,
+        date: nextPeriodDate(source.date),
+        earnerId: source.earnerId,
+        categoryId: source.kind === "bill" ? (choice.categoryId ?? source.categoryId) : null,
+        reserveId: source.kind === "contribution" ? (choice.reserveId ?? source.reserveId) : null,
+        copiedFrom: source.id,
+      });
+    } else if (budget) {
+      budgetRows.push({
+        period,
+        categoryId: choice.categoryId ?? budget.categoryId,
+        amount: budget.amount,
+        copiedFrom: budget.id,
+      });
+    } else {
+      return fail(messages.planItemGone);
+    }
   }
 
-  const result = await write(db, (tx) =>
-    tx.insert(plannedItems).values(rows).returning({ id: plannedItems.id }),
-  );
+  const result = await write(db, async (tx) => [
+    ...(itemRows.length > 0
+      ? await tx.insert(plannedItems).values(itemRows).returning({ id: plannedItems.id })
+      : []),
+    ...(budgetRows.length > 0
+      ? await tx.insert(budgets).values(budgetRows).returning({ id: budgets.id })
+      : []),
+  ]);
   if (!result.ok && result.error.message === "plan_copy_source") {
-    // A chosen item deleted by the other Partner meanwhile no longer counts
-    // as the previous Period's.
-    const still = new Set((await listPlan(db, shiftPeriod(period, -1))).map((item) => item.id));
-    if (rows.some((row) => !still.has(row.copiedFrom))) return fail(messages.planItemGone);
+    // A chosen item or Budget deleted by the other Partner meanwhile no longer
+    // counts as the previous Period's.
+    const [stillItems, stillBudgets] = await Promise.all([
+      listPlan(db, before),
+      listBudgets(db, before),
+    ]);
+    const still = new Set([...stillItems, ...stillBudgets].map((row) => row.id));
+    if ([...itemRows, ...budgetRows].some((row) => !still.has(row.copiedFrom))) {
+      return fail(messages.planItemGone);
+    }
   }
   if (!result.ok) return failure(result.error);
-  return { ok: true, count: rows.length };
+  return { ok: true, count: itemRows.length + budgetRows.length };
 }

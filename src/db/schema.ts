@@ -295,6 +295,44 @@ export const plannedItems = pgTable(
   ],
 );
 
+/**
+ * A Budget: the amount a Plan sets for day-to-day spending in one Variable
+ * Category. Not a Planned item: it has no name, date or link, and what it has
+ * spent is worked out on read.
+ */
+export const budgets = pgTable(
+  "budgets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // First day of the month the Period is named after, as on `planned_items`.
+    period: date("period", { mode: "string" }).notNull(),
+    categoryId: uuid("category_id").notNull(),
+    // Centavos. Always positive.
+    amount: centavos("amount").notNull(),
+    // The Budget in the previous Period this one was copied from. Unique, so a
+    // Budget is copied once while its copy exists.
+    copiedFrom: uuid("copied_from").unique("budgets_copied_from_key"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "budgets_category_id_fkey",
+      columns: [t.categoryId],
+      foreignColumns: [categories.id],
+    }).onDelete("restrict"),
+    foreignKey({
+      name: "budgets_copied_from_fkey",
+      columns: [t.copiedFrom],
+      foreignColumns: [t.id],
+    }).onDelete("set null"),
+    check("budgets_period_check", sql`extract(day from ${t.period}) = 1`),
+    check("budgets_amount_check", sql`${t.amount} > 0`),
+    // One Budget per Category in a Plan.
+    uniqueIndex("budgets_one_per_category").on(t.period, t.categoryId),
+  ],
+);
+
 // Transactions ---------------------------------------------------------------
 
 export const transactionKind = pgEnum("transaction_kind", [
