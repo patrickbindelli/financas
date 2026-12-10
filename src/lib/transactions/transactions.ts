@@ -1,5 +1,19 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { desc, eq, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
+
+import { type DbError, dbError } from "@/db/errors";
+import type { PartnerDb } from "@/db/partner";
+import {
+  categories,
+  categorySpending,
+  categoryUse,
+  descriptionSuggestions,
+  partners,
+  periodTotals,
+  reserves,
+  transactions,
+} from "@/db/schema";
 
 import type { Category } from "@/lib/categories/categories";
 import {
@@ -96,49 +110,63 @@ export type Totals = {
   leftover: Centavos;
 };
 
-type PartnerRow = { user_id: string; display_name: string; avatar_color: AvatarColor };
+const earner = alias(partners, "earner");
+const spender = alias(partners, "spender");
+const recorder = alias(partners, "recorder");
 
-type Row = {
-  id: string;
-  kind: TransactionKind;
-  amount: number;
-  date: string;
-  period: string;
-  description: string | null;
-  category: {
-    id: string;
-    name: string;
-    archived_at: string | null;
-    color: Category["color"];
-    icon: Category["icon"];
-  } | null;
-  reserve: {
-    id: string;
-    name: string;
-    archived_at: string | null;
-    color: Reserve["color"];
-    icon: Reserve["icon"];
-  } | null;
-  earner: PartnerRow | null;
-  spender: PartnerRow | null;
-  recorder: PartnerRow;
-  planned_item_id: string | null;
-};
+type ChipRow = { id: string; name: string; color: string; icon: string; archivedAt: string | null };
 
-const PARTNER_COLUMNS = "user_id, display_name, avatar_color";
-const COLUMNS =
-  "id, kind, amount, date, period, description, planned_item_id, " +
-  "category:categories(id, name, archived_at, color, icon), " +
-  "reserve:reserves(id, name, archived_at, color, icon), " +
-  `earner:partners!earner_id(${PARTNER_COLUMNS}), ` +
-  `spender:partners!spender_id(${PARTNER_COLUMNS}), ` +
-  `recorder:partners!created_by(${PARTNER_COLUMNS})`;
+const toChip = <T extends { color: string; icon: string }>(row: ChipRow | null) =>
+  row && {
+    id: row.id,
+    name: row.name,
+    color: row.color as T["color"],
+    icon: row.icon as T["icon"],
+    archived: row.archivedAt !== null,
+  };
 
-const toPartner = (row: PartnerRow): Partner => ({
-  id: row.user_id,
-  name: row.display_name,
-  avatarColor: row.avatar_color,
-});
+/** Transactions with their Category, Reserve and Partners, ready for `toTransaction`. */
+function selectTransactions(db: PartnerDb) {
+  return db
+    .select({
+      id: transactions.id,
+      kind: transactions.kind,
+      amount: transactions.amount,
+      date: transactions.date,
+      period: transactions.period,
+      description: transactions.description,
+      plannedItemId: transactions.plannedItemId,
+      category: {
+        id: categories.id,
+        name: categories.name,
+        color: categories.color,
+        icon: categories.icon,
+        archivedAt: categories.archivedAt,
+      },
+      reserve: {
+        id: reserves.id,
+        name: reserves.name,
+        color: reserves.color,
+        icon: reserves.icon,
+        archivedAt: reserves.archivedAt,
+      },
+      earner: { id: earner.userId, name: earner.displayName, avatarColor: earner.avatarColor },
+      spender: { id: spender.userId, name: spender.displayName, avatarColor: spender.avatarColor },
+      recorder: {
+        id: recorder.userId,
+        name: recorder.displayName,
+        avatarColor: recorder.avatarColor,
+      },
+    })
+    .from(transactions)
+    .leftJoin(categories, eq(categories.id, transactions.categoryId))
+    .leftJoin(reserves, eq(reserves.id, transactions.reserveId))
+    .leftJoin(earner, eq(earner.userId, transactions.earnerId))
+    .leftJoin(spender, eq(spender.userId, transactions.spenderId))
+    .innerJoin(recorder, eq(recorder.userId, transactions.createdBy));
+}
+
+type Row = Awaited<ReturnType<typeof selectTransactions>>[number];
 
 const toTransaction = (row: Row): Transaction => ({
   id: row.id,
@@ -147,24 +175,12 @@ const toTransaction = (row: Row): Transaction => ({
   date: row.date,
   period: row.period,
   description: row.description,
-  category: row.category && {
-    id: row.category.id,
-    name: row.category.name,
-    color: row.category.color,
-    icon: row.category.icon,
-    archived: row.category.archived_at !== null,
-  },
-  reserve: row.reserve && {
-    id: row.reserve.id,
-    name: row.reserve.name,
-    color: row.reserve.color,
-    icon: row.reserve.icon,
-    archived: row.reserve.archived_at !== null,
-  },
-  earner: row.earner && toPartner(row.earner),
-  spender: row.spender && toPartner(row.spender),
-  recorder: toPartner(row.recorder),
-  plannedItemId: row.planned_item_id,
+  category: toChip<Category>(row.category),
+  reserve: toChip<Reserve>(row.reserve),
+  earner: row.earner,
+  spender: row.spender,
+  recorder: row.recorder,
+  plannedItemId: row.plannedItemId,
 });
 
 const emptyAsUndefined = (value: unknown) =>
@@ -216,16 +232,16 @@ function toRow(values: TransactionInput) {
       amount: isExpense && v.refund ? -v.amount : v.amount,
       date: v.date,
       // Null lets the database follow the date.
-      period: v.period ?? null,
+      period: v.period ?? sql<string>`null`,
       description: v.description || null,
-      category_id: isExpense ? v.categoryId : null,
-      earner_id: v.kind === "income" ? v.earnerId : null,
-      reserve_id: isMove ? v.reserveId : null,
+      categoryId: isExpense ? (v.categoryId ?? null) : null,
+      earnerId: v.kind === "income" ? (v.earnerId ?? null) : null,
+      reserveId: isMove ? (v.reserveId ?? null) : null,
       // Null on an Expense is the couple. Left out, the database applies the
       // default Spender on insert, and keeps the current one on update.
       ...(!isExpense
-        ? { spender_id: null }
-        : v.spenderId !== undefined && { spender_id: v.spenderId || null }),
+        ? { spenderId: null }
+        : v.spenderId !== undefined && { spenderId: v.spenderId || null }),
     },
     plannedItemId: v.plannedItemId,
   };
@@ -249,9 +265,7 @@ const REFUSALS: Record<string, Failure<TransactionField>> = {
   plan_period_closed: fail(messages.planPeriodClosedOnRecord, "plannedItemId"),
 };
 
-function failure(error: { code?: string; message?: string }) {
-  // No row matched: the other Partner deleted it in the meantime.
-  if (error.code === "PGRST116") return fail(messages.transactionGone);
+function failure(error: DbError) {
   // Two Partners' writes waited on each other and the database cancelled this
   // one. Nothing was saved, and trying again works.
   if (error.code === "40P01" || error.code === "40001") return fail(messages.concurrentChange);
@@ -268,115 +282,127 @@ function failure(error: { code?: string; message?: string }) {
   return fail(messages.unexpected);
 }
 
+/**
+ * Runs one write in a savepoint and returns what the database stored, so a
+ * refusal rolls back only this write. No row means the Transaction is gone:
+ * the other Partner deleted it in the meantime.
+ */
+async function write<T>(
+  db: PartnerDb,
+  query: (tx: PartnerDb) => Promise<T[]>,
+): Promise<{ ok: true; row: T } | Failure<TransactionField>> {
+  try {
+    const [row] = await db.transaction((tx) => query(tx as PartnerDb));
+    if (!row) return fail(messages.transactionGone);
+    return { ok: true, row };
+  } catch (error) {
+    return failure(dbError(error));
+  }
+}
+
 export async function createTransaction(
-  db: SupabaseClient,
+  db: PartnerDb,
   values: TransactionInput,
 ): Promise<TransactionResult> {
   const valid = toRow(values);
   if (!valid.ok) return valid;
-  const { data, error } = await db
-    .from("transactions")
-    .insert({ ...valid.row, planned_item_id: valid.plannedItemId ?? null })
-    .select("id, period")
-    .single<{ id: string; period: Period }>();
-  if (error) return failure(error);
-  return { ok: true, id: data.id, period: data.period };
+  const saved = await write(db, (tx) =>
+    tx
+      .insert(transactions)
+      .values({
+        ...valid.row,
+        plannedItemId: valid.plannedItemId ?? null,
+        // The guard sets the Recorder to the acting Partner.
+        createdBy: sql`public.acting_partner()`,
+      })
+      .returning({ id: transactions.id, period: transactions.period }),
+  );
+  if (!saved.ok) return saved;
+  return { ok: true, ...saved.row };
 }
 
 /** Changes any field of a Transaction, whoever recorded it. Last save wins. */
 export async function updateTransaction(
-  db: SupabaseClient,
+  db: PartnerDb,
   id: string,
   values: TransactionInput,
 ): Promise<TransactionResult> {
   const valid = toRow(values);
   if (!valid.ok) return valid;
-  const { data, error } = await db
-    .from("transactions")
-    .update(valid.row)
-    .eq("id", id)
-    .select("id, period")
-    .single<{ id: string; period: Period }>();
-  if (error) return failure(error);
-  return { ok: true, id: data.id, period: data.period };
+  const saved = await write(db, (tx) =>
+    tx
+      .update(transactions)
+      .set(valid.row)
+      .where(eq(transactions.id, id))
+      .returning({ id: transactions.id, period: transactions.period }),
+  );
+  if (!saved.ok) return saved;
+  return { ok: true, ...saved.row };
 }
 
 /** Removes a Transaction for good. */
 export async function deleteTransaction(
-  db: SupabaseClient,
+  db: PartnerDb,
   id: string,
 ): Promise<{ ok: true } | Failure> {
-  const { error } = await db.from("transactions").delete().eq("id", id).select("id").single();
-  if (error) return failure(error);
+  const deleted = await write(db, (tx) =>
+    tx.delete(transactions).where(eq(transactions.id, id)).returning({ id: transactions.id }),
+  );
+  if (!deleted.ok) return deleted;
   return { ok: true };
 }
 
-export async function getTransaction(db: SupabaseClient, id: string) {
-  const { data, error } = await db
-    .from("transactions")
-    .select(COLUMNS)
-    .eq("id", id)
-    .maybeSingle<Row>();
-  if (error) throw error;
-  return data && toTransaction(data);
+export async function getTransaction(db: PartnerDb, id: string) {
+  const [row] = await selectTransactions(db).where(eq(transactions.id, id));
+  return row ? toTransaction(row) : null;
 }
 
 /** One Period's Transactions, newest first. */
-export async function listPeriod(db: SupabaseClient, period: Period): Promise<Transaction[]> {
-  const { data, error } = await db
-    .from("transactions")
-    .select(COLUMNS)
-    .eq("period", period)
-    .order("date", { ascending: false })
-    .order("created_at", { ascending: false })
-    .returns<Row[]>();
-  if (error) throw error;
-  return data.map(toTransaction);
+export async function listPeriod(db: PartnerDb, period: Period): Promise<Transaction[]> {
+  const rows = await selectTransactions(db)
+    .where(eq(transactions.period, period))
+    .orderBy(desc(transactions.date), desc(transactions.createdAt));
+  return rows.map(toTransaction);
 }
 
 /** A Period's Income, Expenses (net of refunds), net Contributions and Leftover. */
-export async function getTotals(db: SupabaseClient, period: Period): Promise<Totals> {
-  const { data, error } = await db
-    .from("period_totals")
-    .select("income, expenses, reserves, leftover")
-    .eq("period", period)
-    .maybeSingle<Totals>();
-  if (error) throw error;
-  return data ?? { income: 0, expenses: 0, reserves: 0, leftover: 0 };
+export async function getTotals(db: PartnerDb, period: Period): Promise<Totals> {
+  const [row] = await db
+    .select({
+      income: periodTotals.income,
+      expenses: periodTotals.expenses,
+      reserves: periodTotals.reserves,
+      leftover: periodTotals.leftover,
+    })
+    .from(periodTotals)
+    .where(eq(periodTotals.period, period));
+  return row ?? { income: 0, expenses: 0, reserves: 0, leftover: 0 };
 }
 
 /** Active Categories for a new Expense: most Expenses first, then by name. */
-export async function categoriesByUse(db: SupabaseClient): Promise<Category[]> {
-  const [categories, use] = await Promise.all([
+export async function categoriesByUse(db: PartnerDb): Promise<Category[]> {
+  const [active, use] = await Promise.all([
     db
-      .from("categories")
-      .select("id, name, kind, is_card_bill, color, icon")
-      .is("archived_at", null)
-      .returns<
-        {
-          id: string;
-          name: string;
-          kind: Category["kind"];
-          is_card_bill: boolean;
-          color: Category["color"];
-          icon: Category["icon"];
-        }[]
-      >(),
-    db.from("category_use").select("category_id, uses").returns<{ category_id: string; uses: number }[]>(),
+      .select({
+        id: categories.id,
+        name: categories.name,
+        kind: categories.kind,
+        isCardBill: categories.isCardBill,
+        color: categories.color,
+        icon: categories.icon,
+      })
+      .from(categories)
+      .where(isNull(categories.archivedAt)),
+    db.select().from(categoryUse),
   ]);
-  if (categories.error) throw categories.error;
-  if (use.error) throw use.error;
 
-  const uses = new Map(use.data.map((u) => [u.category_id, u.uses]));
-  return categories.data
+  const uses = new Map(use.map((u) => [u.categoryId, u.uses]));
+  return active
     .map((row) => ({
-      id: row.id,
-      name: row.name,
-      kind: row.kind,
-      isCardBill: row.is_card_bill,
+      ...row,
       archivedAt: null,
-      color: row.color,
-      icon: row.icon,
+      color: row.color as Category["color"],
+      icon: row.icon as Category["icon"],
     }))
     .sort(
       (a, b) =>
@@ -385,14 +411,11 @@ export async function categoriesByUse(db: SupabaseClient): Promise<Category[]> {
 }
 
 /** Both Partners, by name: the Earners and Spenders to choose from. */
-export async function listPartners(db: SupabaseClient): Promise<Partner[]> {
-  const { data, error } = await db
-    .from("partners")
-    .select(PARTNER_COLUMNS)
-    .order("display_name")
-    .returns<PartnerRow[]>();
-  if (error) throw error;
-  return data.map(toPartner);
+export async function listPartners(db: PartnerDb): Promise<Partner[]> {
+  return db
+    .select({ id: partners.userId, name: partners.displayName, avatarColor: partners.avatarColor })
+    .from(partners)
+    .orderBy(partners.displayName);
 }
 
 /** A Category as listed beside its spending. */
@@ -402,46 +425,34 @@ export type SpendingCategory = Pick<Category, "id" | "name" | "color" | "icon"> 
 
 /** A Period's spending in each Category with Expenses, in no particular order. */
 export async function getSpendingByCategory(
-  db: SupabaseClient,
+  db: PartnerDb,
   period: Period,
 ): Promise<{ category: SpendingCategory; amount: Centavos }[]> {
-  const { data, error } = await db
-    .from("category_spending")
-    .select("amount, category:categories(id, name, color, icon, archived_at)")
-    .eq("period", period)
-    .returns<
-      {
-        amount: number;
-        category: {
-          id: string;
-          name: string;
-          color: Category["color"];
-          icon: Category["icon"];
-          archived_at: string | null;
-        };
-      }[]
-    >();
-  if (error) throw error;
-  return data.map(({ amount, category }) => ({
-    amount,
-    category: {
-      id: category.id,
-      name: category.name,
-      color: category.color,
-      icon: category.icon,
-      archived: category.archived_at !== null,
-    },
-  }));
+  const rows = await db
+    .select({
+      amount: categorySpending.amount,
+      category: {
+        id: categories.id,
+        name: categories.name,
+        color: categories.color,
+        icon: categories.icon,
+        archivedAt: categories.archivedAt,
+      },
+    })
+    .from(categorySpending)
+    .innerJoin(categories, eq(categories.id, categorySpending.categoryId))
+    .where(eq(categorySpending.period, period));
+  return rows.map(({ amount, category }) => ({ amount, category: toChip<Category>(category)! }));
 }
 
 /** Past Expense descriptions with the Category each was last used with, latest first. */
 export async function listDescriptionSuggestions(
-  db: SupabaseClient,
+  db: PartnerDb,
 ): Promise<DescriptionSuggestion[]> {
-  const { data, error } = await db
-    .from("description_suggestions")
-    .select("description, category_id")
-    .returns<{ description: string; category_id: string }[]>();
-  if (error) throw error;
-  return data.map((row) => ({ description: row.description, categoryId: row.category_id }));
+  return db
+    .select({
+      description: descriptionSuggestions.description,
+      categoryId: descriptionSuggestions.categoryId,
+    })
+    .from(descriptionSuggestions);
 }

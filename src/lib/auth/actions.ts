@@ -1,12 +1,12 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getAuth } from "./auth";
 
 /** Ends the Partner's session on this device. */
 export async function signOut() {
-  const supabase = await createSupabaseServerClient();
-  await supabase.auth.signOut({ scope: "local" });
+  await getAuth().api.signOut({ headers: await headers() });
   redirect("/entrar");
 }

@@ -1,11 +1,13 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { signInFailure } from "@/lib/auth/sign-in-failure";
+import { appDb } from "@/db/client";
+import { getAuth } from "@/lib/auth/auth";
+import { signInThrottled } from "@/lib/auth/sign-in";
 import { messages } from "@/lib/messages";
 import { safeNext } from "@/lib/safe-next";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export type SignInState = { error?: string };
 
@@ -19,11 +21,10 @@ export async function signIn(
 
   if (!email || !password) return { error: messages.signInFailed };
 
-  const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
   // Credential errors share one message, so the form never reveals which
   // emails exist; failures the Partner didn't cause are reported as such.
-  if (error) return { error: signInFailure(error) };
+  const result = await signInThrottled(appDb(), getAuth(), { email, password }, await headers());
+  if (!result.ok) return { error: result.error };
 
   redirect(next);
 }

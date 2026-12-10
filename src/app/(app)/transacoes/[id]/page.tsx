@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { withPartner } from "@/db/with-partner";
 import { getTransaction } from "@/lib/transactions/transactions";
 
 import { loadFormOptions } from "../../_transactions/options";
@@ -32,16 +32,17 @@ export default function EditTransactionPage({ params }: PageProps<"/transacoes/[
 async function Edit({ params }: { params: PageProps<"/transacoes/[id]">["params"] }) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const db = await createSupabaseServerClient();
-  const [transaction, options] = await Promise.all([getTransaction(db, id), loadFormOptions(db)]);
-  // Every Transaction comes after the Opening balance, so options exist when it does.
-  if (!transaction || !options) notFound();
-  return (
-    <>
-      <p className="-mt-4 text-sm text-muted-foreground">
-        Lançado por {transaction.recorder.name}
-      </p>
-      <EditTransaction transaction={transaction} options={options} />
-    </>
-  );
+  return withPartner(async (db, partner) => {
+    const [transaction, options] = await Promise.all([getTransaction(db, id), loadFormOptions(db, partner)]);
+    // Every Transaction comes after the Opening balance, so options exist when it does.
+    if (!transaction || !options) notFound();
+    return (
+      <>
+        <p className="-mt-4 text-sm text-muted-foreground">
+          Lançado por {transaction.recorder.name}
+        </p>
+        <EditTransaction transaction={transaction} options={options} />
+      </>
+    );
+  });
 }

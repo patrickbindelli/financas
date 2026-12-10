@@ -1,6 +1,8 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
+import type { PartnerDb } from "@/db/partner";
+import { categories } from "@/db/schema";
 import { type CalendarDate, today } from "@/lib/dates/dates";
 import {
   getExpectedBalance,
@@ -9,51 +11,48 @@ import {
 } from "@/lib/opening-balance/opening-balance";
 import { createTransaction } from "@/lib/transactions/transactions";
 
-import { partnerIds, resetLedger, signedInClient } from "./clients";
+import { db, partnerIds, resetLedger, run } from "./db";
 
-let db: SupabaseClient;
+const ana = "partnerA";
 
 function daysAgo(n: number): CalendarDate {
   const [year, month, day] = today().split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day - n)).toISOString().slice(0, 10);
 }
 
-const noDatabase = new Proxy({} as SupabaseClient, {
+const noDatabase = new Proxy({} as PartnerDb, {
   get() {
     throw new Error("the database was called");
   },
 });
 
-beforeAll(async () => {
-  db = await signedInClient("partnerA");
-});
 beforeEach(resetLedger);
 afterAll(resetLedger);
 
 describe("the Opening balance", () => {
   it("is missing at first", async () => {
-    expect(await getOpeningBalance(db)).toBeNull();
-    expect(await getExpectedBalance(db)).toBeNull();
+    expect(await run(ana, getOpeningBalance)).toBeNull();
+    expect(await run(ana, getExpectedBalance)).toBeNull();
   });
 
   it("is set from the amount as typed", async () => {
     expect(
-      await setOpeningBalance(db, { amount: "4.500,00", negative: false, date: daysAgo(10) }),
+      await run(ana, setOpeningBalance, { amount: "4.500,00", negative: false, date: daysAgo(10) }),
     ).toEqual({ ok: true });
-    expect(await getOpeningBalance(db)).toEqual({ amount: 450_000, date: daysAgo(10) });
+    expect(await run(ana, getOpeningBalance)).toEqual({ amount: 450_000, date: daysAgo(10) });
   });
 
   it("can be negative or zero", async () => {
-    await setOpeningBalance(db, { amount: "150", negative: true, date: daysAgo(10) });
-    expect((await getOpeningBalance(db))?.amount).toBe(-15_000);
-    await setOpeningBalance(db, { amount: "0", negative: false, date: daysAgo(10) });
-    expect((await getOpeningBalance(db))?.amount).toBe(0);
+    await run(ana, setOpeningBalance, { amount: "150", negative: true, date: daysAgo(10) });
+    expect((await run(ana, getOpeningBalance))?.amount).toBe(-15_000);
+    await run(ana, setOpeningBalance, { amount: "0", negative: false, date: daysAgo(10) });
+    expect((await run(ana, getOpeningBalance))?.amount).toBe(0);
   });
 
   it("can be changed later", async () => {
-    await setOpeningBalance(db, { amount: "100", negative: false, date: daysAgo(10) });
-    await setOpeningBalance(db, { amount: "200", negative: false, date: daysAgo(20) });
-    expect(await getOpeningBalance(db)).toEqual({ amount: 20_000, date: daysAgo(20) });
+    await run(ana, setOpeningBalance, { amount: "100", negative: false, date: daysAgo(10) });
+    await run(ana, setOpeningBalance, { amount: "200", negative: false, date: daysAgo(20) });
+    expect(await run(ana, getOpeningBalance)).toEqual({ amount: 20_000, date: daysAgo(20) });
   });
 
   it.each([
@@ -66,48 +65,42 @@ describe("the Opening balance", () => {
   });
 
   it("rejects a date after the earliest Transaction", async () => {
-    await setOpeningBalance(db, { amount: "100", negative: false, date: daysAgo(30) });
-    await createTransaction(db, {
+    await run(ana, setOpeningBalance, { amount: "100", negative: false, date: daysAgo(30) });
+    await run(ana, createTransaction, {
       kind: "income",
       amount: "10",
       date: daysAgo(20),
       earnerId: partnerIds.partnerA,
     });
     expect(
-      await setOpeningBalance(db, { amount: "100", negative: false, date: daysAgo(19) }),
+      await run(ana, setOpeningBalance, { amount: "100", negative: false, date: daysAgo(19) }),
     ).toEqual({
       ok: false,
       field: "date",
       error: "Já há transações antes dessa data. O saldo inicial precisa ser de antes delas.",
     });
   });
-
-  it("fails politely for someone who isn't a Partner", async () => {
-    const stranger = await signedInClient("stranger");
-    expect(
-      await setOpeningBalance(stranger, { amount: "1", negative: false, date: daysAgo(1) }),
-    ).toEqual({ ok: false, error: "Algo deu errado. Tente novamente." });
-  });
 });
 
 describe("the Expected balance", () => {
   it("is the Opening balance plus Incomes minus Expenses", async () => {
-    await setOpeningBalance(db, { amount: "1.000,00", negative: false, date: daysAgo(30) });
-    const mercado = (
-      await db.from("categories").select("id").eq("name", "Mercado").single()
-    ).data!.id;
-    await createTransaction(db, {
+    await run(ana, setOpeningBalance, { amount: "1.000,00", negative: false, date: daysAgo(30) });
+    const [{ id: mercado }] = await db
+      .select({ id: categories.id })
+      .from(categories)
+      .where(eq(categories.name, "Mercado"));
+    await run(ana, createTransaction, {
       kind: "income",
       amount: "8.000,00",
       date: daysAgo(5),
       earnerId: partnerIds.partnerB,
     });
-    await createTransaction(db, {
+    await run(ana, createTransaction, {
       kind: "expense",
       amount: "6.500,00",
       date: daysAgo(4),
       categoryId: mercado,
     });
-    expect(await getExpectedBalance(db)).toBe(250_000);
+    expect(await run(ana, getExpectedBalance)).toBe(250_000);
   });
 });

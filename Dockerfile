@@ -1,4 +1,4 @@
-# Dev and test image only: production runs on Vercel and never uses this.
+# Dev and test image only. Production is built from Dockerfile.prod.
 FROM node:24-bookworm
 
 RUN npm install -g pnpm@12.11.2

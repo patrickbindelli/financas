@@ -1,0 +1,10 @@
+# For Dockerfile.prod: the source, without local state or secrets.
+.git
+.next
+node_modules
+dist
+.env*
+!.env.example
+test-results
+playwright-report
+.scratch

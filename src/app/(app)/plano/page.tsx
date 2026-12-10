@@ -29,7 +29,7 @@ import {
   projectedParts,
 } from "@/lib/plan/plan";
 import { listReserves } from "@/lib/reserves/reserves";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { withPartner } from "@/db/with-partner";
 import { categoriesByUse, getTotals, listPartners } from "@/lib/transactions/transactions";
 import { cn } from "@/lib/utils";
 
@@ -64,93 +64,94 @@ const SECTIONS: { kind: PlannedItemKind; title: string }[] = [
 
 async function PlanView({ searchParams }: { searchParams: PageProps<"/plano">["searchParams"] }) {
   const { periodo } = await searchParams;
-  const db = await createSupabaseServerClient();
-  const opening = await getOpeningBalance(db);
-  if (!opening) {
+  return withPartner(async (db) => {
+    const opening = await getOpeningBalance(db);
+    if (!opening) {
+      return (
+        <>
+          <h1 className="text-2xl font-semibold">Plano</h1>
+          <OpeningBalanceSetup today={today()} />
+        </>
+      );
+    }
+
+    // Browsable as on the Transactions page: from the Opening balance's Period
+    // to the one after the current.
+    const current = currentPeriod();
+    const first = periodOf(opening.date);
+    const last = shiftPeriod(current, 1);
+    const asked = parsePeriod(periodo) ?? current;
+    const period = asked < first ? first : asked > last ? last : asked;
+    const editable = isEditable(period, current);
+
+    const [items, totals, categories, reserves, partners, choices] = await Promise.all([
+      listPlan(db, period),
+      getTotals(db, period),
+      categoriesByUse(db),
+      listReserves(db),
+      listPartners(db),
+      editable ? copyChoices(db, period) : Promise.resolve([]),
+    ]);
+
+    const options: PlanOptions = {
+      categories: categories.map(({ id, name, color, icon }) => ({ id, name, color, icon })),
+      reserves: reserves.active.map(({ id, name, color, icon }) => ({ id, name, color, icon })),
+      partners,
+      today: today(),
+    };
+    const previous = shiftPeriod(period, -1);
+    const href = (target: Period) => `/plano?periodo=${periodParam(target)}`;
+
     return (
       <>
-        <h1 className="text-2xl font-semibold">Plano</h1>
-        <OpeningBalanceSetup today={today()} />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold">Plano</h1>
+          {editable && choices.length > 0 && (
+            <CopyDialog
+              period={period}
+              choices={choices}
+              options={options}
+              plannedReserveIds={items.flatMap((item) =>
+                item.kind === "contribution" && item.reserveId ? [item.reserveId] : [],
+              )}
+            />
+          )}
+        </div>
+
+        <PlanSummary
+          period={period}
+          previousHref={period > first ? href(previous) : null}
+          nextHref={period < last ? href(shiftPeriod(period, 1)) : null}
+          items={items}
+          leftover={totals.leftover}
+          editable={editable}
+        />
+
+        {editable && <AddItemCard period={period} options={options} />}
+
+        {items.length === 0 ? (
+          <EmptyPlan period={period} editable={editable} canCopy={choices.length > 0} />
+        ) : (
+          // Bills hold most of a month's items: on desktop they take the wide
+          // column, and incomes stack over contributions in the narrow one.
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
+            {SECTIONS.map((section) => (
+              <PlanSection
+                key={section.kind}
+                kind={section.kind}
+                title={section.title}
+                items={items.filter((item) => item.kind === section.kind)}
+                editable={editable}
+                options={options}
+                today={options.today}
+                className={PLACEMENT[section.kind]}
+              />
+            ))}
+          </div>
+        )}
       </>
     );
-  }
-
-  // Browsable as on the Transactions page: from the Opening balance's Period
-  // to the one after the current.
-  const current = currentPeriod();
-  const first = periodOf(opening.date);
-  const last = shiftPeriod(current, 1);
-  const asked = parsePeriod(periodo) ?? current;
-  const period = asked < first ? first : asked > last ? last : asked;
-  const editable = isEditable(period, current);
-
-  const [items, totals, categories, reserves, partners, choices] = await Promise.all([
-    listPlan(db, period),
-    getTotals(db, period),
-    categoriesByUse(db),
-    listReserves(db),
-    listPartners(db),
-    editable ? copyChoices(db, period) : Promise.resolve([]),
-  ]);
-
-  const options: PlanOptions = {
-    categories: categories.map(({ id, name, color, icon }) => ({ id, name, color, icon })),
-    reserves: reserves.active.map(({ id, name, color, icon }) => ({ id, name, color, icon })),
-    partners,
-    today: today(),
-  };
-  const previous = shiftPeriod(period, -1);
-  const href = (target: Period) => `/plano?periodo=${periodParam(target)}`;
-
-  return (
-    <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Plano</h1>
-        {editable && choices.length > 0 && (
-          <CopyDialog
-            period={period}
-            choices={choices}
-            options={options}
-            plannedReserveIds={items.flatMap((item) =>
-              item.kind === "contribution" && item.reserveId ? [item.reserveId] : [],
-            )}
-          />
-        )}
-      </div>
-
-      <PlanSummary
-        period={period}
-        previousHref={period > first ? href(previous) : null}
-        nextHref={period < last ? href(shiftPeriod(period, 1)) : null}
-        items={items}
-        leftover={totals.leftover}
-        editable={editable}
-      />
-
-      {editable && <AddItemCard period={period} options={options} />}
-
-      {items.length === 0 ? (
-        <EmptyPlan period={period} editable={editable} canCopy={choices.length > 0} />
-      ) : (
-        // Bills hold most of a month's items: on desktop they take the wide
-        // column, and incomes stack over contributions in the narrow one.
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
-          {SECTIONS.map((section) => (
-            <PlanSection
-              key={section.kind}
-              kind={section.kind}
-              title={section.title}
-              items={items.filter((item) => item.kind === section.kind)}
-              editable={editable}
-              options={options}
-              today={options.today}
-              className={PLACEMENT[section.kind]}
-            />
-          ))}
-        </div>
-      )}
-    </>
-  );
+  });
 }
 
 const PLACEMENT: Record<PlannedItemKind, string> = {

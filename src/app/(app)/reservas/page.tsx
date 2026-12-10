@@ -9,7 +9,7 @@ import { today } from "@/lib/dates/dates";
 import { sum } from "@/lib/money/money";
 import { getOpeningBalance } from "@/lib/opening-balance/opening-balance";
 import { listReserves, type Reserve } from "@/lib/reserves/reserves";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { withPartner } from "@/db/with-partner";
 
 import { OpeningBalanceSetup } from "../_opening-balance/opening-balance-setup";
 import { ReserveDialog } from "./reserve-dialog";
@@ -47,75 +47,76 @@ function NewReserveButton() {
 
 async function Reserves({ searchParams }: { searchParams: PageProps<"/reservas">["searchParams"] }) {
   const { arquivadas } = await searchParams;
-  const db = await createSupabaseServerClient();
-  const [opening, { active, archived }] = await Promise.all([getOpeningBalance(db), listReserves(db)]);
+  return withPartner(async (db) => {
+    const [opening, { active, archived }] = await Promise.all([getOpeningBalance(db), listReserves(db)]);
 
-  if (!opening) {
-    return (
-      <>
+    if (!opening) {
+      return (
+        <>
+          <h1 className="text-2xl font-semibold">Reservas</h1>
+          <OpeningBalanceSetup today={today()} />
+        </>
+      );
+    }
+
+    const showArchived = arquivadas === "1";
+    const header = (
+      <div className="flex items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">Reservas</h1>
-        <OpeningBalanceSetup today={today()} />
-      </>
-    );
-  }
-
-  const showArchived = arquivadas === "1";
-  const header = (
-    <div className="flex items-center justify-between gap-4">
-      <h1 className="text-2xl font-semibold">Reservas</h1>
-      <NewReserveButton />
-    </div>
-  );
-
-  if (active.length === 0 && archived.length === 0) {
-    return (
-      <>
-        <h1 className="text-2xl font-semibold">Reservas</h1>
-        <section className="flex max-w-xl flex-col items-start gap-3 rounded-xl p-6 ring-1 ring-foreground/10">
-          <h2 className="font-medium">Separe dinheiro para o que importa</h2>
-          <p className="text-sm text-muted-foreground">
-            Uma reserva é um dinheiro que vocês separam da conta do casal: a caixinha, a reserva
-            de emergência, os investimentos. &ldquo;Guardar&rdquo; tira da conta e põe na reserva;
-            &ldquo;Resgatar&rdquo; traz de volta. O que vocês guardam sai da sobra do período, mas
-            não conta como despesa.
-          </p>
-          <NewReserveButton />
-        </section>
-      </>
-    );
-  }
-
-  return (
-    <>
-      {header}
-      <div className="flex items-baseline justify-between gap-4 rounded-xl p-4 ring-1 ring-foreground/10">
-        <span className="text-sm text-muted-foreground">Total nas reservas</span>
-        <SignedAmount
-          amount={sum(active.map((r) => r.balance))}
-          kind="plain"
-          className="text-xl font-semibold"
-        />
+        <NewReserveButton />
       </div>
+    );
 
-      {active.length === 0 ? (
-        <p className="text-muted-foreground">Nenhuma reserva ativa.</p>
-      ) : (
-        <ReserveCards reserves={active} />
-      )}
+    if (active.length === 0 && archived.length === 0) {
+      return (
+        <>
+          <h1 className="text-2xl font-semibold">Reservas</h1>
+          <section className="flex max-w-xl flex-col items-start gap-3 rounded-xl p-6 ring-1 ring-foreground/10">
+            <h2 className="font-medium">Separe dinheiro para o que importa</h2>
+            <p className="text-sm text-muted-foreground">
+              Uma reserva é um dinheiro que vocês separam da conta do casal: a caixinha, a reserva
+              de emergência, os investimentos. &ldquo;Guardar&rdquo; tira da conta e põe na reserva;
+              &ldquo;Resgatar&rdquo; traz de volta. O que vocês guardam sai da sobra do período, mas
+              não conta como despesa.
+            </p>
+            <NewReserveButton />
+          </section>
+        </>
+      );
+    }
 
-      {archived.length > 0 && (
-        <div>
-          <Link
-            href={showArchived ? "/reservas" : "/reservas?arquivadas=1"}
-            className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-          >
-            {showArchived ? "Ocultar arquivadas" : `Mostrar arquivadas (${archived.length})`}
-          </Link>
+    return (
+      <>
+        {header}
+        <div className="flex items-baseline justify-between gap-4 rounded-xl p-4 ring-1 ring-foreground/10">
+          <span className="text-sm text-muted-foreground">Total nas reservas</span>
+          <SignedAmount
+            amount={sum(active.map((r) => r.balance))}
+            kind="plain"
+            className="text-xl font-semibold"
+          />
         </div>
-      )}
-      {showArchived && archived.length > 0 && <ArchivedReserves reserves={archived} />}
-    </>
-  );
+
+        {active.length === 0 ? (
+          <p className="text-muted-foreground">Nenhuma reserva ativa.</p>
+        ) : (
+          <ReserveCards reserves={active} />
+        )}
+
+        {archived.length > 0 && (
+          <div>
+            <Link
+              href={showArchived ? "/reservas" : "/reservas?arquivadas=1"}
+              className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            >
+              {showArchived ? "Ocultar arquivadas" : `Mostrar arquivadas (${archived.length})`}
+            </Link>
+          </div>
+        )}
+        {showArchived && archived.length > 0 && <ArchivedReserves reserves={archived} />}
+      </>
+    );
+  });
 }
 
 function ReserveCards({ reserves }: { reserves: Reserve[] }) {

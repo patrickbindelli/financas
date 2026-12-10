@@ -1,5 +1,9 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
+
+import { type DbError, dbError } from "@/db/errors";
+import type { PartnerDb } from "@/db/partner";
+import { balanceAdjustments, partners, reserveBalances, reserves, transactions } from "@/db/schema";
 
 import {
   CATEGORY_COLORS,
@@ -79,48 +83,39 @@ export function historyOf<E extends ReserveEntry>(
 
 // Reading -----------------------------------------------------------------------
 
-type Row = {
-  id: string;
-  name: string;
-  color: CategoryColor;
-  icon: CategoryIcon;
-  starting_balance: number;
-  archived_at: string | null;
+const COLUMNS = {
+  id: reserves.id,
+  name: reserves.name,
+  color: reserves.color,
+  icon: reserves.icon,
+  startingBalance: reserves.startingBalance,
+  archivedAt: reserves.archivedAt,
 };
 
-const COLUMNS = "id, name, color, icon, starting_balance, archived_at";
+type Row = Omit<Reserve, "balance" | "color" | "icon"> & { color: string; icon: string };
 
-async function balances(db: SupabaseClient, ids?: string[]) {
-  let query = db.from("reserve_balances").select("reserve_id, balance");
-  if (ids) query = query.in("reserve_id", ids);
-  const { data, error } = await query.returns<{ reserve_id: string; balance: number }[]>();
-  if (error) throw error;
-  return new Map(data.map((row) => [row.reserve_id, row.balance]));
+async function balances(db: PartnerDb, ids?: string[]) {
+  const query = db.select().from(reserveBalances);
+  const rows = await (ids ? query.where(inArray(reserveBalances.reserveId, ids)) : query);
+  return new Map(rows.map((row) => [row.reserveId, row.balance]));
 }
 
 const toReserve = (row: Row, balance: Centavos): Reserve => ({
-  id: row.id,
-  name: row.name,
-  color: row.color,
-  icon: row.icon,
-  startingBalance: row.starting_balance,
+  ...row,
+  color: row.color as CategoryColor,
+  icon: row.icon as CategoryIcon,
   balance,
-  archivedAt: row.archived_at,
 });
 
 /** Active and archived Reserves with their balances, each sorted by name. */
-export async function listReserves(db: SupabaseClient) {
-  const [{ data, error }, held] = await Promise.all([
-    db.from("reserves").select(COLUMNS).returns<Row[]>(),
-    balances(db),
-  ]);
-  if (error) throw error;
-  const reserves = data
-    .map((row) => toReserve(row, held.get(row.id) ?? row.starting_balance))
+export async function listReserves(db: PartnerDb) {
+  const [rows, held] = await Promise.all([db.select(COLUMNS).from(reserves), balances(db)]);
+  const all = rows
+    .map((row) => toReserve(row, held.get(row.id) ?? row.startingBalance))
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   return {
-    active: reserves.filter((r) => r.archivedAt === null),
-    archived: reserves.filter((r) => r.archivedAt !== null),
+    active: all.filter((r) => r.archivedAt === null),
+    archived: all.filter((r) => r.archivedAt !== null),
   };
 }
 
@@ -130,76 +125,52 @@ export type ReserveHistoryEntry = ReserveEntry & {
   recorder: Partner;
 };
 
-type PartnerRow = { user_id: string; display_name: string; avatar_color: Partner["avatarColor"] };
-const PARTNER_COLUMNS = "user_id, display_name, avatar_color";
-const toPartner = (row: PartnerRow): Partner => ({
-  id: row.user_id,
-  name: row.display_name,
-  avatarColor: row.avatar_color,
-});
+const recorderColumns = {
+  id: partners.userId,
+  name: partners.displayName,
+  avatarColor: partners.avatarColor,
+};
 
 /** One Reserve with its balance and every entry in its history, or null. */
 export async function getReserve(
-  db: SupabaseClient,
+  db: PartnerDb,
   id: string,
 ): Promise<{ reserve: Reserve; entries: ReserveHistoryEntry[] } | null> {
-  const [reserve, held, moves, adjustments] = await Promise.all([
-    db.from("reserves").select(COLUMNS).eq("id", id).maybeSingle<Row>(),
+  const [[reserve], held, moves, adjustments] = await Promise.all([
+    db.select(COLUMNS).from(reserves).where(eq(reserves.id, id)),
     balances(db, [id]),
     db
-      .from("transactions")
-      .select(
-        `id, kind, amount, date, created_at, description, recorder:partners!created_by(${PARTNER_COLUMNS})`,
-      )
-      .eq("reserve_id", id)
-      .returns<
-        {
-          id: string;
-          kind: "contribution" | "withdrawal";
-          amount: number;
-          date: string;
-          created_at: string;
-          description: string | null;
-          recorder: PartnerRow;
-        }[]
-      >(),
+      .select({
+        id: transactions.id,
+        kind: transactions.kind,
+        amount: transactions.amount,
+        date: transactions.date,
+        createdAt: transactions.createdAt,
+        description: transactions.description,
+        recorder: recorderColumns,
+      })
+      .from(transactions)
+      .innerJoin(partners, eq(partners.userId, transactions.createdBy))
+      .where(eq(transactions.reserveId, id)),
     db
-      .from("balance_adjustments")
-      .select(`id, amount, date, created_at, recorder:partners!created_by(${PARTNER_COLUMNS})`)
-      .eq("reserve_id", id)
-      .returns<
-        { id: string; amount: number; date: string; created_at: string; recorder: PartnerRow }[]
-      >(),
+      .select({
+        id: balanceAdjustments.id,
+        amount: balanceAdjustments.amount,
+        date: balanceAdjustments.date,
+        createdAt: balanceAdjustments.createdAt,
+        recorder: recorderColumns,
+      })
+      .from(balanceAdjustments)
+      .innerJoin(partners, eq(partners.userId, balanceAdjustments.createdBy))
+      .where(eq(balanceAdjustments.reserveId, id)),
   ]);
-  for (const result of [reserve, moves, adjustments]) {
-    if (result.error) throw result.error;
-  }
-  if (!reserve.data) return null;
+  if (!reserve) return null;
 
   const entries: ReserveHistoryEntry[] = [
-    ...moves.data!.map((t) => ({
-      id: t.id,
-      kind: t.kind,
-      amount: t.amount,
-      date: t.date,
-      createdAt: t.created_at,
-      description: t.description,
-      recorder: toPartner(t.recorder),
-    })),
-    ...adjustments.data!.map((a) => ({
-      id: a.id,
-      kind: "adjustment" as const,
-      amount: a.amount,
-      date: a.date,
-      createdAt: a.created_at,
-      description: null,
-      recorder: toPartner(a.recorder),
-    })),
+    ...moves.map((t) => ({ ...t, kind: t.kind as "contribution" | "withdrawal" })),
+    ...adjustments.map((a) => ({ ...a, kind: "adjustment" as const, description: null })),
   ];
-  return {
-    reserve: toReserve(reserve.data, held.get(id) ?? reserve.data.starting_balance),
-    entries,
-  };
+  return { reserve: toReserve(reserve, held.get(id) ?? reserve.startingBalance), entries };
 }
 
 // Writing -----------------------------------------------------------------------
@@ -214,7 +185,25 @@ const REFUSALS: Record<string, string> = {
   transaction_before_opening_balance: messages.beforeOpeningBalance,
 };
 
-type DbError = { code?: string; message?: string };
+/** Marks a write that matched no row: the other Partner removed it meanwhile. */
+const GONE = "gone";
+
+/**
+ * Runs one write in a savepoint and returns what the database stored, so a
+ * refusal rolls back only this write. An empty result is reported as `GONE`.
+ */
+async function write<T>(
+  db: PartnerDb,
+  query: (tx: PartnerDb) => Promise<T[]>,
+): Promise<{ ok: true; row: T } | { ok: false; error: DbError }> {
+  try {
+    const [row] = await db.transaction((tx) => query(tx as PartnerDb));
+    if (!row) return { ok: false, error: { code: GONE } };
+    return { ok: true, row };
+  } catch (error) {
+    return { ok: false, error: dbError(error) };
+  }
+}
 
 /** Turns a database refusal into the pt-BR message a Partner should see. */
 function failure<F extends string>(
@@ -225,7 +214,7 @@ function failure<F extends string>(
   }: { nameClash?: string; gone?: string } = {},
 ): Failure<F> {
   if (error.code === "23505") return { ok: false, error: nameClash };
-  if (error.code === "PGRST116") return { ok: false, error: gone };
+  if (error.code === GONE) return { ok: false, error: gone };
   const known = error.message ? REFUSALS[error.message] : undefined;
   if (known) return { ok: false, error: known };
   console.error("Reserve change refused by the database", error);
@@ -253,79 +242,69 @@ export type ReserveInput = {
 export type ReserveField = keyof ReserveInput;
 export type ReserveResult = { ok: true; reserve: Reserve } | Failure<ReserveField>;
 
-async function saved(db: SupabaseClient, row: Row): Promise<ReserveResult> {
+async function saved(db: PartnerDb, row: Row): Promise<ReserveResult> {
   const held = await balances(db, [row.id]);
-  return { ok: true, reserve: toReserve(row, held.get(row.id) ?? row.starting_balance) };
+  return { ok: true, reserve: toReserve(row, held.get(row.id) ?? row.startingBalance) };
 }
 
 function toRow(values: ReserveInput) {
   const parsed = reserveInput.safeParse(values);
   if (!parsed.success) return firstIssue<ReserveField>(parsed.error);
   const { name, color, icon, startingBalance } = parsed.data;
-  return { ok: true as const, row: { name, color, icon, starting_balance: startingBalance } };
+  return { ok: true as const, row: { name, color, icon, startingBalance } };
 }
 
 export async function createReserve(
-  db: SupabaseClient,
+  db: PartnerDb,
   values: ReserveInput,
 ): Promise<ReserveResult> {
   const valid = toRow(values);
   if (!valid.ok) return valid;
-  const { data, error } = await db
-    .from("reserves")
-    .insert(valid.row)
-    .select(COLUMNS)
-    .single<Row>();
-  if (error) return failure(error);
-  return saved(db, data);
+  const result = await write(db, (tx) => tx.insert(reserves).values(valid.row).returning(COLUMNS));
+  if (!result.ok) return failure(result.error);
+  return saved(db, result.row);
 }
 
 /** Renames a Reserve, or changes its colour, icon or Starting balance. */
 export async function updateReserve(
-  db: SupabaseClient,
+  db: PartnerDb,
   id: string,
   values: ReserveInput,
 ): Promise<ReserveResult> {
   const valid = toRow(values);
   if (!valid.ok) return valid;
-  const { data, error } = await db
-    .from("reserves")
-    .update(valid.row)
-    .eq("id", id)
-    .select(COLUMNS)
-    .single<Row>();
-  if (error) {
-    const refused = failure<ReserveField>(error);
+  const result = await write(db, (tx) =>
+    tx.update(reserves).set(valid.row).where(eq(reserves.id, id)).returning(COLUMNS),
+  );
+  if (!result.ok) {
+    const refused = failure<ReserveField>(result.error);
     // Only the Starting balance can take a Reserve below zero here.
-    return error.message === "reserve_negative_balance"
+    return result.error.message === "reserve_negative_balance"
       ? { ...refused, field: "startingBalance" }
       : refused;
   }
-  return saved(db, data);
+  return saved(db, result.row);
 }
 
 async function setArchived(
-  db: SupabaseClient,
+  db: PartnerDb,
   id: string,
   archivedAt: string | null,
 ): Promise<ReserveResult> {
-  const { data, error } = await db
-    .from("reserves")
-    .update({ archived_at: archivedAt })
-    .eq("id", id)
-    .select(COLUMNS)
-    .single<Row>();
-  if (error) return failure(error, { nameClash: messages.reserveRestoreNameClash });
-  return saved(db, data);
+  const result = await write(db, (tx) =>
+    tx.update(reserves).set({ archivedAt }).where(eq(reserves.id, id)).returning(COLUMNS),
+  );
+  if (!result.ok) return failure(result.error, { nameClash: messages.reserveRestoreNameClash });
+  return saved(db, result.row);
 }
 
 /** Hides an empty Reserve from new Contributions and Withdrawals, keeping its history. */
-export function archiveReserve(db: SupabaseClient, id: string) {
+export function archiveReserve(db: PartnerDb, id: string) {
   return setArchived(db, id, new Date().toISOString());
 }
 
 /** Makes an archived Reserve active again, with its history. */
-export function restoreReserve(db: SupabaseClient, id: string) {
+export function restoreReserve(db: PartnerDb, id: string) {
   return setArchived(db, id, null);
 }
 
@@ -357,26 +336,30 @@ function adjustmentFailure<F extends "date" | string>(error: DbError): Failure<F
  * saves nothing.
  */
 export async function recordAdjustment(
-  db: SupabaseClient,
+  db: PartnerDb,
   reserveId: string,
   values: AdjustmentInput,
 ): Promise<AdjustmentResult> {
   const parsed = recordInput.safeParse(values);
   if (!parsed.success) return firstIssue<AdjustmentField>(parsed.error);
+  const { realBalance, date } = parsed.data;
 
-  const { data, error } = await db.rpc("record_balance_adjustment", {
-    reserve_id: reserveId,
-    real_balance: parsed.data.realBalance,
-    on_date: parsed.data.date,
+  const result = await write(db, async (tx) => {
+    // `pg` and PGlite both answer with `rows`.
+    const { rows } = (await tx.execute(
+      sql`select public.record_balance_adjustment(${reserveId}::uuid, ${realBalance}::bigint, ${date}::date) as id`,
+    )) as unknown as { rows: { id: string }[] };
+    return rows;
   });
-  if (error) {
+  if (!result.ok) {
+    const { error } = result;
     if (error.message === "adjustment_unchanged") {
       return { ok: false, error: messages.adjustmentUnchanged, field: "realBalance" };
     }
     if (error.message === "reserve_missing") return { ok: false, error: messages.reserveGone };
     return adjustmentFailure<AdjustmentField>(error);
   }
-  return { ok: true, id: data as string };
+  return { ok: true, id: result.row.id };
 }
 
 const editInput = z.object({
@@ -392,7 +375,7 @@ export type AdjustmentEditField = keyof AdjustmentEditInput;
 
 /** Changes a Balance adjustment's stored difference and date. */
 export async function updateAdjustment(
-  db: SupabaseClient,
+  db: PartnerDb,
   id: string,
   values: AdjustmentEditInput,
 ): Promise<{ ok: true; id: string } | Failure<AdjustmentEditField>> {
@@ -400,21 +383,27 @@ export async function updateAdjustment(
   if (!parsed.success) return firstIssue<AdjustmentEditField>(parsed.error);
   const { amount, loss, date } = parsed.data;
 
-  const { error } = await db
-    .from("balance_adjustments")
-    .update({ amount: loss ? -amount : amount, date })
-    .eq("id", id)
-    .select("id")
-    .single();
-  if (error) return adjustmentFailure<AdjustmentEditField>(error);
+  const result = await write(db, (tx) =>
+    tx
+      .update(balanceAdjustments)
+      .set({ amount: loss ? -amount : amount, date })
+      .where(eq(balanceAdjustments.id, id))
+      .returning({ id: balanceAdjustments.id }),
+  );
+  if (!result.ok) return adjustmentFailure<AdjustmentEditField>(result.error);
   return { ok: true, id };
 }
 
 export async function deleteAdjustment(
-  db: SupabaseClient,
+  db: PartnerDb,
   id: string,
 ): Promise<{ ok: true } | Failure> {
-  const { error } = await db.from("balance_adjustments").delete().eq("id", id).select("id").single();
-  if (error) return failure(error, { gone: messages.adjustmentGone });
+  const result = await write(db, (tx) =>
+    tx
+      .delete(balanceAdjustments)
+      .where(eq(balanceAdjustments.id, id))
+      .returning({ id: balanceAdjustments.id }),
+  );
+  if (!result.ok) return failure(result.error, { gone: messages.adjustmentGone });
   return { ok: true };
 }

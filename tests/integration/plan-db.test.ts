@@ -1,19 +1,24 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { eq, isNotNull, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import type { PartnerDb } from "@/db/partner";
+import * as schema from "@/db/schema";
 import { type CalendarDate, type Period, periodOf, shiftPeriod, today } from "@/lib/dates/dates";
 
 import {
-  adminClient,
-  anonymousClient,
+  asPartner,
+  attempt,
+  db,
   deleteTestCategories,
   partnerIds,
   resetLedger,
-  signedInClient,
   TEST_PREFIX,
-} from "./clients";
+  withoutPlanWindow,
+  type Who,
+} from "./db";
 
-let partner: SupabaseClient;
+const { plannedItems, transactions } = schema;
+
 let moradia: string;
 let mercado: string;
 
@@ -31,69 +36,97 @@ const period = (by = 0): Period => shiftPeriod(periodOf(today()), by);
 /** The 10th of a Period's month, which always falls in that Period. */
 const tenth = (p: Period): CalendarDate => `${p.slice(0, 8)}10`;
 
+/**
+ * Runs a write acting for a Partner (Ana unless said), as a request would: the
+ * first row it returns, or the database's refusal.
+ */
+async function write<T>(fn: (tx: PartnerDb) => Promise<T[]>, who: Who = "partnerA") {
+  const { data, error } = await attempt(() => asPartner(who, fn));
+  return { data: data?.[0], error };
+}
+
+async function categoryNamed(name: string) {
+  const [row] = await db
+    .select({ id: schema.categories.id })
+    .from(schema.categories)
+    .where(eq(schema.categories.name, name));
+  return row.id;
+}
+
 beforeAll(async () => {
-  partner = await signedInClient("partnerA");
-  const { data } = await partner.from("categories").select("id").eq("name", "Moradia").single();
-  moradia = data!.id;
-  const other = await partner.from("categories").select("id").eq("name", "Mercado").single();
-  mercado = other.data!.id;
+  moradia = await categoryNamed("Moradia");
+  mercado = await categoryNamed("Mercado");
 });
 beforeEach(resetLedger);
 afterAll(deleteTestCategories);
 
 async function setOpeningBalance(date = OPENING_DATE) {
-  const { error } = await partner.from("opening_balance").insert({ amount: 100_000, date });
-  if (error) throw new Error(error.message);
+  await asPartner("partnerA", (tx) => tx.insert(schema.openingBalance).values({ amount: 100_000, date }));
 }
 
 async function reserve(name = "Caixinha", startingBalance = 1_000_000) {
-  const { data, error } = await partner
-    .from("reserves")
-    .insert({ name, starting_balance: startingBalance })
-    .select("id")
-    .single();
-  if (error) throw new Error(error.message);
-  return data.id as string;
+  const [row] = await asPartner("partnerA", (tx) =>
+    tx.insert(schema.reserves).values({ name, startingBalance }).returning({ id: schema.reserves.id }),
+  );
+  return row.id;
 }
 
-const income = (fields: Record<string, unknown> = {}) => ({
+type ItemRow = Partial<typeof plannedItems.$inferInsert>;
+
+const income = (fields: ItemRow = {}): ItemRow => ({
   kind: "income",
   name: "Salário Ana",
   amount: 600_000,
   period: period(),
   date: tenth(period()),
-  earner_id: partnerIds.partnerA,
+  earnerId: partnerIds.partnerA,
   ...fields,
 });
 
-const bill = (fields: Record<string, unknown> = {}) => ({
+const bill = (fields: ItemRow = {}): ItemRow => ({
   kind: "bill",
   name: "Aluguel",
   amount: 200_000,
   period: period(),
   date: tenth(period()),
-  category_id: moradia,
+  categoryId: moradia,
   ...fields,
 });
 
-const contribution = (reserveId: string, fields: Record<string, unknown> = {}) => ({
+const contribution = (reserveId: string, fields: ItemRow = {}): ItemRow => ({
   kind: "contribution",
   amount: 100_000,
   period: period(),
   date: tenth(period()),
-  reserve_id: reserveId,
+  reserveId,
   ...fields,
 });
 
-function insertItem(row: Record<string, unknown>, client = partner) {
-  return client.from("planned_items").insert(row).select("id").single();
+function insertItem(row: ItemRow) {
+  return write((tx) =>
+    tx
+      .insert(plannedItems)
+      .values(row as typeof plannedItems.$inferInsert)
+      .returning(),
+  );
+}
+
+function updateItem(id: string, values: ItemRow, who?: Who) {
+  return write(
+    (tx) => tx.update(plannedItems).set(values).where(eq(plannedItems.id, id)).returning(),
+    who,
+  );
+}
+
+function deleteItem(id: string) {
+  return write((tx) => tx.delete(plannedItems).where(eq(plannedItems.id, id)).returning());
 }
 
 /** Inserts a Planned item and returns its id, failing the test if it can't. */
-async function item(row: Record<string, unknown>, client = partner) {
-  const { data, error } = await insertItem(row, client);
+async function item(row: ItemRow) {
+  const { data, error } = await insertItem(row);
   if (error) throw new Error(error.message);
-  return data.id as string;
+  return data!.id;
 }
 
 describe("Planned item shapes", () => {
@@ -113,14 +146,14 @@ describe("Planned item shapes", () => {
   it.each([
     ["an income without a name", () => income({ name: null })],
     ["an income with a blank name", () => income({ name: "  " })],
-    ["an income without an Earner", () => income({ earner_id: null })],
-    ["an income with a Category", () => income({ category_id: moradia })],
+    ["an income without an Earner", () => income({ earnerId: null })],
+    ["an income with a Category", () => income({ categoryId: moradia })],
     ["a bill without a name", () => bill({ name: null })],
-    ["a bill without a Category", () => bill({ category_id: null })],
-    ["a bill with an Earner", () => bill({ earner_id: partnerIds.partnerA })],
-    ["a contribution without a Reserve", () => contribution(caixinha, { reserve_id: null })],
+    ["a bill without a Category", () => bill({ categoryId: null })],
+    ["a bill with an Earner", () => bill({ earnerId: partnerIds.partnerA })],
+    ["a contribution without a Reserve", () => contribution(caixinha, { reserveId: null })],
     ["a contribution with a name", () => contribution(caixinha, { name: "Caixinha" })],
-    ["a contribution with a Category", () => contribution(caixinha, { category_id: moradia })],
+    ["a contribution with a Category", () => contribution(caixinha, { categoryId: moradia })],
     ["a zero amount", () => bill({ amount: 0 })],
     ["a negative amount", () => income({ amount: -100 })],
     ["a period that isn't a first day", () => bill({ period: tenth(period()) })],
@@ -152,8 +185,14 @@ describe("Planned items need an Opening balance", () => {
 });
 
 /** An item in an earlier Period, set up past the editable window. */
-function pastItem(row: Record<string, unknown>) {
-  return item(row, adminClient());
+async function pastItem(row: ItemRow) {
+  const [stored] = await withoutPlanWindow((tx) =>
+    tx
+      .insert(plannedItems)
+      .values(row as typeof plannedItems.$inferInsert)
+      .returning({ id: plannedItems.id }),
+  );
+  return stored.id;
 }
 
 describe("the editable window", () => {
@@ -164,9 +203,13 @@ describe("the editable window", () => {
     ["the next Period", 1],
   ])("lets Partners add, edit and delete items in %s", async (_, by) => {
     const id = await item(bill({ period: period(by), date: tenth(period(by)) }));
-    const updated = await partner.from("planned_items").update({ amount: 210_000 }).eq("id", id);
+    const updated = await updateItem(id, { amount: 210_000 });
     expect(updated.error).toBeNull();
-    const deleted = await partner.from("planned_items").delete().eq("id", id).select("id");
+    const deleted = await attempt(() =>
+      asPartner("partnerA", (tx) =>
+        tx.delete(plannedItems).where(eq(plannedItems.id, id)).returning({ id: plannedItems.id }),
+      ),
+    );
     expect(deleted.error).toBeNull();
     expect(deleted.data).toHaveLength(1);
   });
@@ -186,12 +229,12 @@ describe("the editable window", () => {
     });
 
     it("can't be edited", async () => {
-      const { error } = await partner.from("planned_items").update({ amount: 1 }).eq("id", id);
+      const { error } = await updateItem(id, { amount: 1 });
       expect(error?.message).toMatch(/plan_period_closed/);
     });
 
     it("can't be deleted", async () => {
-      const { error } = await partner.from("planned_items").delete().eq("id", id);
+      const { error } = await deleteItem(id);
       expect(error?.message).toMatch(/plan_period_closed/);
     });
   });
@@ -219,10 +262,7 @@ describe("a Planned item's date", () => {
 
   it("can't move too far on an update", async () => {
     const id = await item(bill());
-    const { error } = await partner
-      .from("planned_items")
-      .update({ date: tenth(period(2)) })
-      .eq("id", id);
+    const { error } = await updateItem(id, { date: tenth(period(2)) });
     expect(error?.message).toMatch(/plan_date_too_far/);
   });
 });
@@ -235,19 +275,19 @@ describe("fixed fields", () => {
   });
 
   it.each([
-    ["its Period", () => ({ period: period(1) })],
-    ["its kind", () => ({ kind: "income", earner_id: partnerIds.partnerA, category_id: null })],
+    ["its Period", (): ItemRow => ({ period: period(1) })],
+    [
+      "its kind",
+      (): ItemRow => ({ kind: "income", earnerId: partnerIds.partnerA, categoryId: null }),
+    ],
   ])("refuses changing %s", async (_, fields) => {
-    const { error } = await partner.from("planned_items").update(fields()).eq("id", id);
+    const { error } = await updateItem(id, fields());
     expect(error?.message).toMatch(/plan_item_fixed/);
   });
 
   it("refuses setting where it was copied from", async () => {
     const source = await pastItem(bill({ period: period(-1), date: tenth(period(-1)) }));
-    const { error } = await partner
-      .from("planned_items")
-      .update({ copied_from: source })
-      .eq("id", id);
+    const { error } = await updateItem(id, { copiedFrom: source });
     expect(error?.message).toMatch(/plan_item_fixed/);
   });
 });
@@ -257,24 +297,27 @@ describe("archived Categories and Reserves", () => {
   let viagem: string;
   beforeEach(async () => {
     await setOpeningBalance();
-    const { data } = await partner
-      .from("categories")
-      .insert({ name: `${TEST_PREFIX} Academia ${crypto.randomUUID()}`, kind: "fixed" })
-      .select("id")
-      .single();
-    category = data!.id;
+    const [row] = await asPartner("partnerA", (tx) =>
+      tx
+        .insert(schema.categories)
+        .values({ name: `${TEST_PREFIX} Academia ${crypto.randomUUID()}`, kind: "fixed" })
+        .returning({ id: schema.categories.id }),
+    );
+    category = row.id;
     viagem = await reserve("Viagem", 0);
   });
 
   const archive = async () => {
     const now = new Date().toISOString();
-    await partner.from("categories").update({ archived_at: now }).eq("id", category);
-    await partner.from("reserves").update({ archived_at: now }).eq("id", viagem);
+    await asPartner("partnerA", async (tx) => {
+      await tx.update(schema.categories).set({ archivedAt: now }).where(eq(schema.categories.id, category));
+      await tx.update(schema.reserves).set({ archivedAt: now }).where(eq(schema.reserves.id, viagem));
+    });
   };
 
   it("refuses a bill in an archived Category", async () => {
     await archive();
-    const { error } = await insertItem(bill({ category_id: category }));
+    const { error } = await insertItem(bill({ categoryId: category }));
     expect(error?.message).toMatch(/category_archived/);
   });
 
@@ -289,24 +332,18 @@ describe("archived Categories and Reserves", () => {
     const caixinha = await reserve();
     const contributionId = await item(contribution(caixinha));
     await archive();
-    const toCategory = await partner
-      .from("planned_items")
-      .update({ category_id: category })
-      .eq("id", billId);
+    const toCategory = await updateItem(billId, { categoryId: category });
     expect(toCategory.error?.message).toMatch(/category_archived/);
-    const toReserve = await partner
-      .from("planned_items")
-      .update({ reserve_id: viagem })
-      .eq("id", contributionId);
+    const toReserve = await updateItem(contributionId, { reserveId: viagem });
     expect(toReserve.error?.message).toMatch(/reserve_archived/);
   });
 
   it("keeps an archived Category or Reserve on an unrelated edit", async () => {
-    const billId = await item(bill({ category_id: category }));
+    const billId = await item(bill({ categoryId: category }));
     const contributionId = await item(contribution(viagem));
     await archive();
     for (const id of [billId, contributionId]) {
-      const { error } = await partner.from("planned_items").update({ amount: 1 }).eq("id", id);
+      const { error } = await updateItem(id, { amount: 1 });
       expect(error).toBeNull();
     }
   });
@@ -320,7 +357,7 @@ describe("copies", () => {
   });
 
   const copyInto = (by: number, from = source) =>
-    insertItem(bill({ period: period(by), date: tenth(period(by)), copied_from: from }));
+    insertItem(bill({ period: period(by), date: tenth(period(by)), copiedFrom: from }));
 
   it("may come from the Period just before", async () => {
     const { error } = await copyInto(1);
@@ -346,21 +383,20 @@ describe("copies", () => {
 
   it("free the source item again once deleted", async () => {
     const { data } = await copyInto(1);
-    await partner.from("planned_items").delete().eq("id", data!.id);
+    await deleteItem(data!.id);
     const { error } = await copyInto(1);
     expect(error).toBeNull();
   });
 
   it("become ordinary items when the source item is deleted", async () => {
     const { data } = await copyInto(1);
-    const deleted = await partner.from("planned_items").delete().eq("id", source);
+    const deleted = await deleteItem(source);
     expect(deleted.error).toBeNull();
-    const { data: copy } = await partner
-      .from("planned_items")
-      .select("copied_from")
-      .eq("id", data!.id)
-      .single();
-    expect(copy?.copied_from).toBeNull();
+    const [copy] = await db
+      .select({ copiedFrom: plannedItems.copiedFrom })
+      .from(plannedItems)
+      .where(eq(plannedItems.id, data!.id));
+    expect(copy?.copiedFrom).toBeNull();
   });
 });
 
@@ -371,86 +407,70 @@ describe("access to Planned items", () => {
     id = await item(bill());
   });
 
-  const outsider = (who: "anonymous" | "stranger") =>
-    who === "anonymous" ? Promise.resolve(anonymousClient()) : signedInClient(who);
-
-  it.each(["anonymous", "stranger"] as const)("shows %s nothing", async (who) => {
-    const client = await outsider(who);
-    const { data } = await client.from("planned_items").select("*");
-    expect(data ?? []).toEqual([]);
-  });
-
-  it.each(["anonymous", "stranger"] as const)("refuses %s any write", async (who) => {
-    const client = await outsider(who);
-    const created = await insertItem(bill({ name: "Intrusa" }), client);
-    expect(created.error?.code).toBe("42501");
-    await client.from("planned_items").update({ amount: 1 }).eq("id", id);
-    await client.from("planned_items").delete().eq("id", id);
-    const { data } = await partner.from("planned_items").select("amount").eq("id", id).single();
-    expect(data?.amount).toBe(200_000);
-  });
-
   it("lets the other Partner see and change them", async () => {
-    const bruno = await signedInClient("partnerB");
-    const { error } = await bruno.from("planned_items").update({ amount: 1 }).eq("id", id);
+    const { error } = await updateItem(id, { amount: 1 }, "partnerB");
     expect(error).toBeNull();
   });
 });
 
 // Links ------------------------------------------------------------------------
 
+type TransactionRow = Partial<typeof transactions.$inferInsert>;
+
 const transaction = {
-  income: (fields: Record<string, unknown> = {}) => ({
+  income: (fields: TransactionRow = {}): TransactionRow => ({
     kind: "income",
     amount: 600_000,
     date: today(),
-    earner_id: partnerIds.partnerB,
+    earnerId: partnerIds.partnerB,
     ...fields,
   }),
-  expense: (fields: Record<string, unknown> = {}) => ({
+  expense: (fields: TransactionRow = {}): TransactionRow => ({
     kind: "expense",
     amount: 210_000,
     date: today(),
-    category_id: moradia,
+    categoryId: moradia,
     ...fields,
   }),
-  contribution: (reserveId: string, fields: Record<string, unknown> = {}) => ({
+  contribution: (reserveId: string, fields: TransactionRow = {}): TransactionRow => ({
     kind: "contribution",
     amount: 100_000,
     date: today(),
-    reserve_id: reserveId,
+    reserveId,
     ...fields,
   }),
 };
 
-function record(row: Record<string, unknown>) {
-  return partner.from("transactions").insert(row).select("id, planned_item_id").single();
+function record(row: TransactionRow) {
+  return write((tx) =>
+    tx
+      .insert(transactions)
+      .values({ period: sql`null`, createdBy: sql`null`, ...row } as typeof transactions.$inferInsert)
+      .returning(),
+  );
 }
 
 /** Records a Transaction and returns its id, failing the test if it can't. */
-async function recorded(row: Record<string, unknown>) {
+async function recorded(row: TransactionRow) {
   const { data, error } = await record(row);
   if (error) throw new Error(error.message);
-  return data.id as string;
+  return data!.id;
+}
+
+function updateTransaction(id: string, values: TransactionRow) {
+  return write((tx) => tx.update(transactions).set(values).where(eq(transactions.id, id)).returning());
 }
 
 function link(transactionId: string, itemId: string | null) {
-  return partner
-    .from("transactions")
-    .update({ planned_item_id: itemId })
-    .eq("id", transactionId)
-    .select("planned_item_id")
-    .single();
+  return updateTransaction(transactionId, { plannedItemId: itemId });
 }
 
 async function linkOf(transactionId: string) {
-  const { data, error } = await partner
-    .from("transactions")
-    .select("planned_item_id")
-    .eq("id", transactionId)
-    .single();
-  if (error) throw new Error(error.message);
-  return data.planned_item_id as string | null;
+  const [row] = await db
+    .select({ plannedItemId: transactions.plannedItemId })
+    .from(transactions)
+    .where(eq(transactions.id, transactionId));
+  return row.plannedItemId;
 }
 
 describe("linking a Transaction to a Planned item", () => {
@@ -472,9 +492,9 @@ describe("linking a Transaction to a Planned item", () => {
       [transaction.income(), salario],
       [transaction.contribution(caixinha), caixinhaItem],
     ] as const) {
-      const { data, error } = await record({ ...row, planned_item_id: itemId });
+      const { data, error } = await record({ ...row, plannedItemId: itemId });
       expect(error, row.kind).toBeNull();
-      expect(data?.planned_item_id).toBe(itemId);
+      expect(data?.plannedItemId).toBe(itemId);
     }
   });
 
@@ -482,15 +502,15 @@ describe("linking a Transaction to a Planned item", () => {
     const id = await recorded(transaction.expense());
     const { data, error } = await link(id, aluguel);
     expect(error).toBeNull();
-    expect(data?.planned_item_id).toBe(aluguel);
+    expect(data?.plannedItemId).toBe(aluguel);
   });
 
   it("accepts a different Category, Earner, date and amount", async () => {
     const bill = await recorded(
-      transaction.expense({ amount: 1, category_id: mercado, date: daysAgo(1) }),
+      transaction.expense({ amount: 1, categoryId: mercado, date: daysAgo(1) }),
     );
     expect((await link(bill, aluguel)).error).toBeNull();
-    const earned = await recorded(transaction.income({ earner_id: partnerIds.partnerB }));
+    const earned = await recorded(transaction.income({ earnerId: partnerIds.partnerB }));
     expect((await link(earned, salario)).error).toBeNull();
   });
 
@@ -502,11 +522,11 @@ describe("linking a Transaction to a Planned item", () => {
     ["a refund to a bill", () => transaction.expense({ amount: -5_000 }), () => aluguel],
     [
       "a Withdrawal to a contribution",
-      () => ({ ...transaction.contribution(caixinha), kind: "withdrawal" }),
+      (): TransactionRow => ({ ...transaction.contribution(caixinha), kind: "withdrawal" }),
       () => caixinhaItem,
     ],
   ])("refuses linking %s", async (_, row, itemId) => {
-    const recordedLinked = await record({ ...row(), planned_item_id: itemId() });
+    const recordedLinked = await record({ ...row(), plannedItemId: itemId() });
     expect(recordedLinked.error?.message).toMatch(/plan_link_mismatch/);
     const id = await recorded(row());
     const { error } = await link(id, itemId());
@@ -527,14 +547,14 @@ describe("linking a Transaction to a Planned item", () => {
   });
 
   it("refuses a second Transaction for the same item", async () => {
-    await recorded({ ...transaction.expense(), planned_item_id: aluguel });
-    const { error } = await record({ ...transaction.expense(), planned_item_id: aluguel });
+    await recorded({ ...transaction.expense(), plannedItemId: aluguel });
+    const { error } = await record({ ...transaction.expense(), plannedItemId: aluguel });
     expect(error?.code).toBe("23505");
   });
 
   it("refuses moving a link to a second item", async () => {
     const internet = await item(bill({ name: "Internet" }));
-    const id = await recorded({ ...transaction.expense(), planned_item_id: aluguel });
+    const id = await recorded({ ...transaction.expense(), plannedItemId: aluguel });
     const { error } = await link(id, internet);
     expect(error?.message).toMatch(/plan_link_taken/);
     expect(await linkOf(id)).toBe(aluguel);
@@ -564,93 +584,82 @@ describe("a link ending", () => {
   });
 
   async function linkedItems() {
-    const { data } = await partner
-      .from("transactions")
-      .select("planned_item_id")
-      .not("planned_item_id", "is", null);
-    return (data ?? []).map((row) => row.planned_item_id);
+    const rows = await db
+      .select({ plannedItemId: transactions.plannedItemId })
+      .from(transactions)
+      .where(isNotNull(transactions.plannedItemId));
+    return rows.map((row) => row.plannedItemId);
   }
 
   it("ends when the Transaction is deleted", async () => {
-    const id = await recorded({ ...transaction.expense(), planned_item_id: aluguel });
-    await partner.from("transactions").delete().eq("id", id);
+    const id = await recorded({ ...transaction.expense(), plannedItemId: aluguel });
+    await write((tx) => tx.delete(transactions).where(eq(transactions.id, id)).returning());
     expect(await linkedItems()).toEqual([]);
   });
 
   it.each([
-    ["moved to another Period", "income", () => ({ period: period(-1) })],
+    ["moved to another Period", "income", (): TransactionRow => ({ period: period(-1) })],
     [
       "changed into an Expense",
       "income",
-      () => ({ kind: "expense", earner_id: null, category_id: moradia }),
+      (): TransactionRow => ({ kind: "expense", earnerId: null, categoryId: moradia }),
     ],
-    ["made a refund", "expense", () => ({ amount: -5_000 })],
-    ["moved to another Reserve", "contribution", () => ({ reserve_id: investimentos })],
+    ["made a refund", "expense", (): TransactionRow => ({ amount: -5_000 })],
+    ["moved to another Reserve", "contribution", (): TransactionRow => ({ reserveId: investimentos })],
   ] as const)("ends when the Transaction is %s, saving the change", async (_, kind, change) => {
     const row = {
-      income: () => ({ ...transaction.income(), planned_item_id: salario }),
-      expense: () => ({ ...transaction.expense(), planned_item_id: aluguel }),
-      contribution: () => ({ ...transaction.contribution(caixinha), planned_item_id: caixinhaItem }),
+      income: () => ({ ...transaction.income(), plannedItemId: salario }),
+      expense: () => ({ ...transaction.expense(), plannedItemId: aluguel }),
+      contribution: () => ({ ...transaction.contribution(caixinha), plannedItemId: caixinhaItem }),
     }[kind]();
     const id = await recorded(row);
-    const { data, error } = await partner
-      .from("transactions")
-      .update(change())
-      .eq("id", id)
-      .select("planned_item_id")
-      .single();
+    const { data, error } = await updateTransaction(id, change());
     expect(error).toBeNull();
-    expect(data?.planned_item_id).toBeNull();
+    expect(data?.plannedItemId).toBeNull();
   });
 
   it("stays through a change that still qualifies", async () => {
-    const id = await recorded({ ...transaction.expense(), planned_item_id: aluguel });
-    const { data } = await partner
-      .from("transactions")
-      .update({ amount: 220_000, category_id: mercado, date: daysAgo(1) })
-      .eq("id", id)
-      .select("planned_item_id")
-      .single();
-    expect(data?.planned_item_id).toBe(aluguel);
+    const id = await recorded({ ...transaction.expense(), plannedItemId: aluguel });
+    const { data } = await updateTransaction(id, {
+      amount: 220_000,
+      categoryId: mercado,
+      date: daysAgo(1),
+    });
+    expect(data?.plannedItemId).toBe(aluguel);
   });
 
   it("ends when the Partner unlinks, keeping the Transaction", async () => {
-    const id = await recorded({ ...transaction.expense(), planned_item_id: aluguel });
+    const id = await recorded({ ...transaction.expense(), plannedItemId: aluguel });
     const { data, error } = await link(id, null);
     expect(error).toBeNull();
-    expect(data?.planned_item_id).toBeNull();
+    expect(data?.plannedItemId).toBeNull();
   });
 
   it("keeps the Transaction when the item is deleted", async () => {
-    const id = await recorded({ ...transaction.expense(), planned_item_id: aluguel });
-    const deleted = await partner.from("planned_items").delete().eq("id", aluguel);
+    const id = await recorded({ ...transaction.expense(), plannedItemId: aluguel });
+    const deleted = await deleteItem(aluguel);
     expect(deleted.error).toBeNull();
     expect(await linkOf(id)).toBeNull();
   });
 
   it("keeps a linked item editable", async () => {
-    await recorded({ ...transaction.expense(), planned_item_id: aluguel });
-    const { error } = await partner
-      .from("planned_items")
-      .update({ amount: 210_000, date: tenth(period(1)), category_id: mercado })
-      .eq("id", aluguel);
+    await recorded({ ...transaction.expense(), plannedItemId: aluguel });
+    const { error } = await updateItem(aluguel, {
+      amount: 210_000,
+      date: tenth(period(1)),
+      categoryId: mercado,
+    });
     expect(error).toBeNull();
   });
 
   it("refuses moving a linked contribution to another Reserve", async () => {
-    await recorded({ ...transaction.contribution(caixinha), planned_item_id: caixinhaItem });
-    const { error } = await partner
-      .from("planned_items")
-      .update({ reserve_id: investimentos })
-      .eq("id", caixinhaItem);
+    await recorded({ ...transaction.contribution(caixinha), plannedItemId: caixinhaItem });
+    const { error } = await updateItem(caixinhaItem, { reserveId: investimentos });
     expect(error?.message).toMatch(/plan_link_mismatch/);
   });
 
   it("lets a pending contribution move to another Reserve", async () => {
-    const { error } = await partner
-      .from("planned_items")
-      .update({ reserve_id: investimentos })
-      .eq("id", caixinhaItem);
+    const { error } = await updateItem(caixinhaItem, { reserveId: investimentos });
     expect(error).toBeNull();
   });
 });

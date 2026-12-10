@@ -9,7 +9,7 @@ import {
   today,
 } from "@/lib/dates/dates";
 import { getOpeningBalance } from "@/lib/opening-balance/opening-balance";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { withPartner } from "@/db/with-partner";
 import {
   getSpendingByCategory,
   getTotals,
@@ -38,43 +38,44 @@ async function PeriodView({
   searchParams: PageProps<"/transacoes">["searchParams"];
 }) {
   const { periodo, plano } = await searchParams;
-  const db = await createSupabaseServerClient();
-  const opening = await getOpeningBalance(db);
-  if (!opening) return <OpeningBalanceSetup today={today()} />;
+  return withPartner(async (db, partner) => {
+    const opening = await getOpeningBalance(db);
+    if (!opening) return <OpeningBalanceSetup today={today()} />;
 
-  // Browsable: from the Opening balance's Period to the one after the current.
-  const first = periodOf(opening.date);
-  const last = shiftPeriod(currentPeriod(), 1);
-  const asked = parsePeriod(periodo) ?? currentPeriod();
-  const period = asked < first ? first : asked > last ? last : asked;
+    // Browsable: from the Opening balance's Period to the one after the current.
+    const first = periodOf(opening.date);
+    const last = shiftPeriod(currentPeriod(), 1);
+    const asked = parsePeriod(periodo) ?? currentPeriod();
+    const period = asked < first ? first : asked > last ? last : asked;
 
-  const [transactions, totals, spending, categories, partners, options, planPreset] = await Promise.all([
-    listPeriod(db, period),
-    getTotals(db, period),
-    getSpendingByCategory(db, period),
-    listCategories(db),
-    listPartners(db),
-    loadFormOptions(db),
-    loadPlanPreset(db, plano),
-  ]);
-  // Every Transaction comes after the Opening balance, so options exist when it does.
-  if (!options) return <OpeningBalanceSetup today={today()} />;
+    const [transactions, totals, spending, categories, partners, options, planPreset] = await Promise.all([
+      listPeriod(db, period),
+      getTotals(db, period),
+      getSpendingByCategory(db, period),
+      listCategories(db),
+      listPartners(db),
+      loadFormOptions(db, partner),
+      loadPlanPreset(db, plano),
+    ]);
+    // Every Transaction comes after the Opening balance, so options exist when it does.
+    if (!options) return <OpeningBalanceSetup today={today()} />;
 
-  return (
-    <PeriodBrowser
-      period={period}
-      previous={period > first ? shiftPeriod(period, -1) : null}
-      next={period < last ? shiftPeriod(period, 1) : null}
-      totals={totals}
-      spending={spending}
-      transactions={transactions}
-      categories={[...categories.active, ...categories.archived].map((c) => ({
-        id: c.id,
-        name: c.archivedAt ? `${c.name} (arquivada)` : c.name,
-      }))}
-      partners={partners}
-      options={options}
-      planPreset={planPreset}
-    />
-  );
+    return (
+      <PeriodBrowser
+        period={period}
+        previous={period > first ? shiftPeriod(period, -1) : null}
+        next={period < last ? shiftPeriod(period, 1) : null}
+        totals={totals}
+        spending={spending}
+        transactions={transactions}
+        categories={[...categories.active, ...categories.archived].map((c) => ({
+          id: c.id,
+          name: c.archivedAt ? `${c.name} (arquivada)` : c.name,
+        }))}
+        partners={partners}
+        options={options}
+        planPreset={planPreset}
+      />
+    );
+  });
 }
