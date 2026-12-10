@@ -56,6 +56,30 @@ export const messages = {
   reserveGone: "Essa reserva não existe mais.",
   adjustmentUnchanged: "O saldo informado é igual ao atual. Não há o que ajustar.",
   adjustmentGone: "Esse ajuste não existe mais. Outra pessoa pode tê-lo excluído.",
+  planNeedsOpeningBalance: "Informe o saldo inicial antes de planejar.",
+  planPeriodClosed: "Só dá para mudar o plano do período atual e do próximo.",
+  planItemFixed: "Um item não muda de período nem de tipo. Exclua-o e crie outro.",
+  planDateTooFar: "Escolha uma data no período do plano ou em um dos vizinhos.",
+  planKindRequired: "Escolha se é uma receita, uma conta ou uma reserva.",
+  planItemNameRequired: "Informe um nome.",
+  planItemNameTooLong: "Use no máximo 60 caracteres.",
+  planReserveTaken: "Este plano já tem um aporte para essa reserva.",
+  planItemGone: "Esse item não existe mais. Outra pessoa pode tê-lo excluído.",
+  planLinkMismatch: "Essa transação não pode cumprir este item.",
+  planLinkTaken: "Essa transação ou esse item já foi vinculado. Atualize a página.",
+  planItemGoneOnRecord:
+    "Esse item do plano não existe mais. Salve de novo para lançar a transação sem vínculo.",
+  planItemTakenOnRecord:
+    "Esse item do plano já foi cumprido por outra transação. Salve de novo para lançar esta sem vínculo.",
+  planLinkMismatchOnRecord:
+    "Essa transação não pode cumprir o item do plano. Salve de novo para lançá-la sem vínculo.",
+  planPeriodClosedOnRecord:
+    "O plano desse período não pode mais mudar. Salve de novo para lançar a transação sem vínculo.",
+  planAlreadyUnlinked: "Este item já não tem vínculo. Atualize a página.",
+  planCopySource: "Só dá para copiar itens do período anterior.",
+  planAlreadyCopied: "Algum desses itens já foi copiado. Atualize a lista.",
+  planCopyNothingChosen: "Escolha ao menos um item.",
+  concurrentChange: "Outra pessoa mudou isso ao mesmo tempo. Tente de novo.",
   offline: "Sem conexão. Não foi possível salvar; tente de novo quando a internet voltar.",
   unexpected: "Algo deu errado. Tente novamente.",
 } as const;

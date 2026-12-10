@@ -4,13 +4,14 @@ import { today } from "@/lib/dates/dates";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 import { OpeningBalanceSetup } from "../_opening-balance/opening-balance-setup";
-import { loadFormOptions } from "../_transactions/options";
+import { loadFormOptions, loadPlanPreset } from "../_transactions/options";
 import { presetFrom } from "../_transactions/preset";
 import { TransactionForm } from "../_transactions/transaction-form";
 
 /**
  * Quick-add, full screen: what the installed app opens on. A Reserve card's
- * shortcut adds `?reserva=<id>&tipo=guardar|resgatar`.
+ * shortcut adds `?reserva=<id>&tipo=guardar|resgatar`, and a Planned item's
+ * "Registrar" adds `?plano=<id>`.
  */
 export default function AddPage({ searchParams }: PageProps<"/adicionar">) {
   return (
@@ -24,10 +25,11 @@ export default function AddPage({ searchParams }: PageProps<"/adicionar">) {
 }
 
 async function QuickAdd({ searchParams }: { searchParams: PageProps<"/adicionar">["searchParams"] }) {
-  const [{ reserva, tipo }, options] = await Promise.all([
+  const [{ reserva, tipo, plano }, db] = await Promise.all([
     searchParams,
-    createSupabaseServerClient().then(loadFormOptions),
+    createSupabaseServerClient(),
   ]);
+  const [options, planned] = await Promise.all([loadFormOptions(db), loadPlanPreset(db, plano)]);
   if (!options) return <OpeningBalanceSetup today={today()} />;
-  return <TransactionForm options={options} preset={presetFrom(reserva, tipo)} />;
+  return <TransactionForm options={options} preset={planned ?? presetFrom(reserva, tipo)} />;
 }

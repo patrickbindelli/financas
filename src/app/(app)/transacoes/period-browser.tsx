@@ -1,17 +1,15 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef } from "react";
 
+import { PeriodStepper, periodParam } from "@/components/period-stepper";
 import { PeriodTotals } from "@/components/period-totals";
 import { SpendingByCategory } from "@/components/spending-by-category";
-import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import { formatPeriod, type Period } from "@/lib/dates/dates";
+import type { Period } from "@/lib/dates/dates";
 import {
   type CategorySpending,
   groupByDay,
@@ -25,13 +23,10 @@ import type {
   Transaction,
 } from "@/lib/transactions/transactions";
 
-import { presetFrom } from "../_transactions/preset";
+import { type DraftPreset, presetFrom } from "../_transactions/preset";
 import type { FormOptions } from "../_transactions/use-transaction-draft";
 import { Timeline } from "./timeline";
 import { TransactionEditor } from "./transaction-row";
-
-/** URL value for a Period: `aaaa-mm`. */
-const periodParam = (period: Period) => period.slice(0, 7);
 
 /**
  * One Period's totals, spending by Category and Transactions. Filters live in
@@ -48,6 +43,7 @@ export function PeriodBrowser({
   categories,
   partners,
   options,
+  planPreset,
 }: {
   period: Period;
   previous: Period | null;
@@ -58,6 +54,8 @@ export function PeriodBrowser({
   categories: { id: string; name: string }[];
   partners: Partner[];
   options: FormOptions;
+  /** A Planned item's "Registrar" (`?novo=1&plano=<id>`), loaded on the server. */
+  planPreset?: DraftPreset;
 }) {
   const id = useId();
   const params = useSearchParams();
@@ -65,9 +63,12 @@ export function PeriodBrowser({
 
   // "Adicionar" in the sidebar opens this page with `?novo=1`: focus the entry
   // row, then drop the parameter so a reload doesn't do it again. A Reserve
-  // card's shortcut adds `reserva` and `tipo`, which preset the entry row.
+  // card's shortcut adds `reserva` and `tipo`, and a Planned item's
+  // "Registrar" adds `plano`, which preset the entry row.
   const focusEntry = params.get("novo") === "1";
-  const preset = focusEntry ? presetFrom(params.get("reserva"), params.get("tipo")) : undefined;
+  const preset = focusEntry
+    ? (planPreset ?? presetFrom(params.get("reserva"), params.get("tipo")))
+    : undefined;
   useEffect(() => {
     if (!focusEntry) return;
     entryAmount.current?.focus();
@@ -75,6 +76,7 @@ export function PeriodBrowser({
     updated.delete("novo");
     updated.delete("reserva");
     updated.delete("tipo");
+    updated.delete("plano");
     const query = updated.toString();
     window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
   }, [focusEntry]);
@@ -97,6 +99,7 @@ export function PeriodBrowser({
     updated.delete("novo");
     updated.delete("reserva");
     updated.delete("tipo");
+    updated.delete("plano");
     updated.set("periodo", periodParam(target));
     return `/transacoes?${updated}`;
   };
@@ -115,17 +118,12 @@ export function PeriodBrowser({
         aria-labelledby={`${id}-period`}
         className="flex flex-col gap-4 rounded-xl p-4 ring-1 ring-foreground/10 md:flex-row md:items-center md:justify-between md:gap-8"
       >
-        <div className="flex items-center justify-between gap-2 md:justify-start">
-          <PeriodArrow label="Período anterior" href={previous && hrefFor(previous)}>
-            <ChevronLeft />
-          </PeriodArrow>
-          <h2 id={`${id}-period`} className="min-w-36 text-center text-lg font-semibold">
-            {formatPeriod(period)}
-          </h2>
-          <PeriodArrow label="Próximo período" href={next && hrefFor(next)}>
-            <ChevronRight />
-          </PeriodArrow>
-        </div>
+        <PeriodStepper
+          period={period}
+          headingId={`${id}-period`}
+          previousHref={previous && hrefFor(previous)}
+          nextHref={next && hrefFor(next)}
+        />
         <PeriodTotals totals={totals} className="md:min-w-96" />
       </section>
 
@@ -200,28 +198,5 @@ export function PeriodBrowser({
         </div>
       </div>
     </div>
-  );
-}
-
-function PeriodArrow({
-  label,
-  href,
-  children,
-}: {
-  label: string;
-  href: string | null;
-  children: React.ReactNode;
-}) {
-  if (!href) {
-    return (
-      <Button variant="ghost" size="icon" aria-label={label} disabled>
-        {children}
-      </Button>
-    );
-  }
-  return (
-    <Link href={href} aria-label={label} className={buttonVariants({ variant: "ghost", size: "icon" })}>
-      {children}
-    </Link>
   );
 }

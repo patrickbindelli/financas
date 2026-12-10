@@ -4,6 +4,7 @@ import {
   currentPeriod,
   formatDate,
   formatPeriod,
+  nextPeriodDate,
   parseDate,
   periodOf,
   shiftPeriod,
@@ -74,5 +75,25 @@ describe("currentPeriod", () => {
     expect(currentPeriod(new Date("2027-02-01T02:00:00Z"))).toBe("2027-02-01");
     // 31/01/2027 itself opens Fevereiro.
     expect(currentPeriod(new Date("2027-01-31T12:00:00Z"))).toBe("2027-02-01");
+  });
+});
+
+describe("nextPeriodDate", () => {
+  it.each([
+    ["an ordinary day to the same day next month", "2027-02-10", "2027-03-10"],
+    ["a day missing next month to that Period's last day", "2027-01-30", "2027-02-27"],
+    ["a Period's first day to the next Period's first day", "2027-01-31", "2027-02-28"],
+    ["a day past the next Period's end to its last day", "2027-03-30", "2027-04-29"],
+    ["the year's last day, a Period's first, to the next first day", "2026-12-31", "2027-01-31"],
+    ["a December day into January", "2026-12-15", "2027-01-15"],
+  ])("moves %s", (_, date, expected) => {
+    expect(nextPeriodDate(date)).toBe(expected);
+  });
+
+  it("keeps a date in the Period before one Period ahead of its own", () => {
+    // Fevereiro 2027's "Salário Ana" expected on 30/01/2027, in Janeiro 2027,
+    // copied into Março 2027: still a day before its Period starts.
+    expect(nextPeriodDate("2027-01-30")).toBe("2027-02-27");
+    expect(periodOf("2027-02-27")).toBe("2027-02-01");
   });
 });

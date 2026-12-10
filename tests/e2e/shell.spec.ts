@@ -20,13 +20,25 @@ test("the main navigation reaches each page and offers sign-out", async ({
     expect(box!.height).toBeGreaterThan(viewport.height / 2);
   }
 
-  await nav.getByRole("link", { name: "Categorias" }).click();
+  await nav.getByRole("link", { name: "Plano" }).click();
+  await expect(page).toHaveURL(/\/plano$/);
+
+  if (testInfo.project.name === "mobile") {
+    // Reservas and Categorias sit in the "Mais" sheet, which closes on the way.
+    await nav.getByRole("button", { name: "Mais" }).click();
+    const sheet = page.getByRole("dialog", { name: "Mais" });
+    await sheet.getByRole("link", { name: "Categorias" }).click();
+    await expect(sheet).toBeHidden();
+  } else {
+    await nav.getByRole("link", { name: "Categorias" }).click();
+  }
   await expect(page).toHaveURL(/\/categorias$/);
   await expect(page.getByRole("heading", { name: "Categorias" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Categorias" })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  const current =
+    testInfo.project.name === "mobile"
+      ? nav.getByRole("button", { name: "Mais" })
+      : nav.getByRole("link", { name: "Categorias" });
+  await expect(current).toHaveAttribute("aria-current", "page");
 
   await nav.getByRole("link", { name: "Início" }).click();
   await expect(page).toHaveURL(/\/$/);

@@ -40,6 +40,8 @@ export type Transaction = {
   spender: Partner | null;
   /** The Recorder: who recorded it in the app. */
   recorder: Partner;
+  /** The Planned item it fulfils, if any. */
+  plannedItemId: string | null;
 };
 
 /** A Reserve as shown beside a Contribution or Withdrawal. */
@@ -73,6 +75,11 @@ export type TransactionInput = {
    * a new Expense gets the default Spender. Ignored for any other kind.
    */
   spenderId?: string;
+  /**
+   * The Planned item this Transaction fulfils, linked as it is recorded
+   * ("Registrar"). Only `createTransaction` reads it.
+   */
+  plannedItemId?: string;
 };
 
 export type TransactionField = keyof TransactionInput;
@@ -115,11 +122,12 @@ type Row = {
   earner: PartnerRow | null;
   spender: PartnerRow | null;
   recorder: PartnerRow;
+  planned_item_id: string | null;
 };
 
 const PARTNER_COLUMNS = "user_id, display_name, avatar_color";
 const COLUMNS =
-  "id, kind, amount, date, period, description, " +
+  "id, kind, amount, date, period, description, planned_item_id, " +
   "category:categories(id, name, archived_at, color, icon), " +
   "reserve:reserves(id, name, archived_at, color, icon), " +
   `earner:partners!earner_id(${PARTNER_COLUMNS}), ` +
@@ -156,6 +164,7 @@ const toTransaction = (row: Row): Transaction => ({
   earner: row.earner && toPartner(row.earner),
   spender: row.spender && toPartner(row.spender),
   recorder: toPartner(row.recorder),
+  plannedItemId: row.planned_item_id,
 });
 
 const emptyAsUndefined = (value: unknown) =>
@@ -176,6 +185,7 @@ const input = z.object({
   reserveId: z.preprocess(emptyAsUndefined, z.string().optional()),
   // Not emptied: "" is the couple, and leaving it out asks for the default.
   spenderId: z.string().optional(),
+  plannedItemId: z.preprocess(emptyAsUndefined, z.string().optional()),
 });
 
 const fail = (error: string, field?: TransactionField): Failure<TransactionField> => ({
@@ -217,6 +227,7 @@ function toRow(values: TransactionInput) {
         ? { spender_id: null }
         : v.spenderId !== undefined && { spender_id: v.spenderId || null }),
     },
+    plannedItemId: v.plannedItemId,
   };
 }
 
@@ -230,11 +241,27 @@ const REFUSALS: Record<string, Failure<TransactionField>> = {
   category_archived: fail(messages.categoryArchived, "categoryId"),
   reserve_archived: fail(messages.reserveArchived, "reserveId"),
   reserve_negative_balance: fail(messages.reserveNegativeBalance, "amount"),
+  // Recording a Planned item ("Registrar") whose link no longer holds. The
+  // field tells the form to drop the link, so the next save records the
+  // Transaction on its own.
+  plan_link_mismatch: fail(messages.planLinkMismatchOnRecord, "plannedItemId"),
+  plan_link_taken: fail(messages.planItemTakenOnRecord, "plannedItemId"),
+  plan_period_closed: fail(messages.planPeriodClosedOnRecord, "plannedItemId"),
 };
 
 function failure(error: { code?: string; message?: string }) {
   // No row matched: the other Partner deleted it in the meantime.
   if (error.code === "PGRST116") return fail(messages.transactionGone);
+  // Two Partners' writes waited on each other and the database cancelled this
+  // one. Nothing was saved, and trying again works.
+  if (error.code === "40P01" || error.code === "40001") return fail(messages.concurrentChange);
+  // The Planned item was fulfilled by another Transaction meanwhile, or deleted.
+  if (error.code === "23505" && error.message?.includes("transactions_planned_item_id_key")) {
+    return fail(messages.planItemTakenOnRecord, "plannedItemId");
+  }
+  if (error.code === "23503" && error.message?.includes("transactions_planned_item_id_fkey")) {
+    return fail(messages.planItemGoneOnRecord, "plannedItemId");
+  }
   const known = error.message ? REFUSALS[error.message] : undefined;
   if (known) return known;
   console.error("Transaction change refused by the database", error);
@@ -249,7 +276,7 @@ export async function createTransaction(
   if (!valid.ok) return valid;
   const { data, error } = await db
     .from("transactions")
-    .insert(valid.row)
+    .insert({ ...valid.row, planned_item_id: valid.plannedItemId ?? null })
     .select("id, period")
     .single<{ id: string; period: Period }>();
   if (error) return failure(error);

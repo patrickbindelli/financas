@@ -23,6 +23,12 @@ export function today(now: Date = new Date()): CalendarDate {
   return saoPaulo.format(now);
 }
 
+/** Shows a calendar date as `dd/mm`, where the screen already names the Period. */
+export function formatDayMonth(date: CalendarDate): string {
+  const [, month, day] = date.split("-");
+  return `${day}/${month}`;
+}
+
 export type ParseDateResult = { ok: true; date: CalendarDate } | { ok: false };
 
 /** Reads `dd/mm/aaaa`, rejecting dates that don't exist. */
@@ -70,6 +76,41 @@ export function periodOf(date: CalendarDate): Period {
 export function shiftPeriod(period: Period, by: number): Period {
   const [year, month] = period.split("-").map(Number);
   return monthStart(year, month, by);
+}
+
+/** The day before a date. */
+function dayBefore(date: CalendarDate): CalendarDate {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
+}
+
+/** A Period's first day: the last day of the month before the one it's named after. */
+function firstDayOf(period: Period): CalendarDate {
+  return dayBefore(period);
+}
+
+/** A Period's last day: the day before the next Period's first day. */
+function lastDayOf(period: Period): CalendarDate {
+  return dayBefore(firstDayOf(shiftPeriod(period, 1)));
+}
+
+/**
+ * Where a date lands when its Planned item is copied one Period ahead. A
+ * Period's first day moves to the next Period's first day. Any other day moves
+ * to the same day of the next month, or to that Period's last day when that
+ * day doesn't exist or falls past it.
+ */
+export function nextPeriodDate(date: CalendarDate): CalendarDate {
+  const next = shiftPeriod(periodOf(date), 1);
+  if (date === firstDayOf(periodOf(date))) return firstDayOf(next);
+
+  const [year, month, day] = date.split("-").map(Number);
+  const candidate = new Date(Date.UTC(year, month, day));
+  const last = lastDayOf(next);
+  // Date.UTC rolls a missing day into the month after, past `last` either way.
+  if (candidate.getUTCMonth() !== (month % 12)) return last;
+  const moved = candidate.toISOString().slice(0, 10);
+  return moved > last ? last : moved;
 }
 
 const MONTHS = [

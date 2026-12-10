@@ -56,12 +56,46 @@ export function CategoryDialog({
   );
 }
 
+/**
+ * "Nova categoria" opened from somewhere else (the Category picker), which
+ * gets the new Category's id.
+ */
+export function NewCategoryDialog({
+  open,
+  onOpenChange,
+  onCreated,
+  finalFocus,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCreated: (id: string) => void;
+  finalFocus?: React.RefObject<HTMLElement | null>;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent finalFocus={finalFocus}>
+        <DialogHeader>
+          <DialogTitle>Nova categoria</DialogTitle>
+        </DialogHeader>
+        {open && (
+          <CategoryForm
+            onDone={(id) => {
+              onOpenChange(false);
+              if (id) onCreated(id);
+            }}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function CategoryForm({
   category,
   onDone,
 }: {
   category?: Category;
-  onDone: () => void;
+  onDone: (id?: string) => void;
 }) {
   const [state, action, pending] = useActionState<CategoryFormState, FormData>(
     category ? updateCategoryAction : createCategoryAction,
@@ -69,13 +103,15 @@ function CategoryForm({
   );
 
   useEffect(() => {
-    if (state.ok) onDone();
+    if (state.ok) onDone(state.id);
   }, [state, onDone]);
 
   const kindLocked = category?.isCardBill ?? false;
 
   return (
-    <form action={action}>
+    // Opened from the picker, this form sits inside another form in React's
+    // tree, and a submit would reach that one too.
+    <form action={action} onSubmit={(event) => event.stopPropagation()}>
       {category && <input type="hidden" name="id" value={category.id} />}
       <FieldGroup>
         <Field>

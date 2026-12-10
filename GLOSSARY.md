@@ -96,15 +96,31 @@ _Avoid_: Locking, fechamento
 What the couple expects for one Period: Planned incomes, Planned bills, Budgets, and Planned contributions.
 _Avoid_: Forecast, orçamento
 
+**Planned item**:
+A Planned income, Planned bill or Planned contribution. It is pending until the one Transaction that fulfils it is recorded or linked.
+_Avoid_: Plan entry, line
+
 **Planned income**:
 An Income expected in a Period, such as a salary, that becomes a Transaction once received.
 
 **Planned bill**:
-A specific Expense expected in a Period, such as rent or a Card bill, that becomes a Transaction once paid.
+A specific Expense expected in a Period, such as rent or a Card bill, in any Category, that becomes a Transaction once paid.
 _Avoid_: Scheduled payment, conta a pagar
 
+**Late**:
+A pending Planned bill past its Due date ("Atrasada"), or a pending Planned income past its Expected date ("Não recebida"). A Planned contribution is never late.
+_Avoid_: Overdue, vencida
+
+**Due date**:
+The date by which a Planned bill should be paid.
+_Avoid_: Deadline, vencimento
+
+**Expected date**:
+The date a Planned income is expected to arrive, or a Planned contribution to be made.
+_Avoid_: Forecast date, payday
+
 **Budget**:
-The amount planned for one Variable Category within a Period.
+The amount planned for one Variable Category within a Period, to be spent down by many Expenses. The Card bill's Category has no Budget: a Card bill is a Planned bill.
 _Avoid_: Limit, cap, envelope
 
 **Planned contribution**:
