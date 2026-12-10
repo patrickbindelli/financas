@@ -314,9 +314,12 @@ describe("deleteTransaction", () => {
 
 describe("listPeriod", () => {
   it("lists one Period's Transactions, newest first", async () => {
-    const date = daysAgo(40);
+    // Two consecutive days in one Period: 40 and 41 days ago, unless a
+    // Period starts between them.
+    const n = periodOf(daysAgo(40)) === periodOf(daysAgo(41)) ? 40 : 39;
+    const date = daysAgo(n);
     const period = periodOf(date);
-    const older = await created(expense({ date: daysAgo(41) }));
+    const older = await created(expense({ date: daysAgo(n + 1) }));
     const newer = await created(income({ date }));
     const moved = await created(expense({ date, period: shiftPeriod(period, 1) }));
 
