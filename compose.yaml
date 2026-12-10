@@ -1,15 +1,14 @@
-# The app and the test runner. Supabase is not here: start it first with
-# `pnpm supabase start` (see docs/setup.md and docs/adr/0003).
-#
-# Both services use the host network, so http://127.0.0.1:54321 reaches the
-# Supabase CLI's stack from the server, the host's browser and Playwright's
-# browser alike, and the auth cookie name is the same everywhere.
+# The local stack: Postgres, the app and the test runner (see docs/setup.md
+# and docs/adr/0003). The app and the runner reach Postgres as `postgres` on
+# compose's default network.
 
 x-dev: &dev
   build: .
   image: financas-dev
-  network_mode: host
   env_file: .env.compose
+  depends_on:
+    postgres:
+      condition: service_healthy
   volumes:
     - .:/app
     # Linux-built dependencies and Next's cache stay out of the host checkout.
@@ -17,10 +16,30 @@ x-dev: &dev
     - next_cache:/app/.next
 
 services:
+  # Local only: a fixed password, and the port published on the host's
+  # loopback, so `pnpm db:migrate` and Playwright can reach it from the host.
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: financas
+      POSTGRES_PASSWORD: financas
+      POSTGRES_DB: financas
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U financas -d financas"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
   app:
     <<: *dev
     # A no-op unless the lockfile changed since the node_modules volume was
     # last installed.
+    ports:
+      - "127.0.0.1:3000:3000"
     command: sh -c "pnpm install --frozen-lockfile && pnpm dev"
 
   test:
@@ -34,9 +53,10 @@ services:
       # Its own Next cache: Next refuses a second `next dev` in a .next that
       # a running `app` already uses, which broke the e2e step.
       - next_cache_test:/app/.next
-    command: sh -c "pnpm install --frozen-lockfile && pnpm test:all"
+    command: sh -c "pnpm install --frozen-lockfile && pnpm db:migrate && pnpm db:seed && pnpm test:all"
 
 volumes:
+  postgres_data:
   node_modules:
   next_cache:
   next_cache_test:

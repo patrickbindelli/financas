@@ -2,7 +2,8 @@
 
 import { refresh } from "next/cache";
 
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { withPartner } from "@/db/with-partner";
+
 import {
   createTransaction,
   deleteTransaction,
@@ -11,22 +12,19 @@ import {
 } from "@/lib/transactions/transactions";
 
 export async function createTransactionAction(values: TransactionInput) {
-  const db = await createSupabaseServerClient();
-  const result = await createTransaction(db, values);
+  const result = await withPartner((db) => createTransaction(db, values));
   if (result.ok) refresh();
   return result;
 }
 
 export async function updateTransactionAction(id: string, values: TransactionInput) {
-  const db = await createSupabaseServerClient();
-  const result = await updateTransaction(db, id, values);
+  const result = await withPartner((db) => updateTransaction(db, id, values));
   if (result.ok) refresh();
   return result;
 }
 
 export async function deleteTransactionAction(id: string) {
-  const db = await createSupabaseServerClient();
-  const result = await deleteTransaction(db, id);
+  const result = await withPartner((db) => deleteTransaction(db, id));
   if (result.ok) refresh();
   return result;
 }

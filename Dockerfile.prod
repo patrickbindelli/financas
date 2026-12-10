@@ -1,0 +1,24 @@
+# The production image, which Coolify builds from the repo (docs/setup.md).
+# The dev and test image is ./Dockerfile.
+
+FROM node:24-bookworm-slim AS build
+RUN npm install -g pnpm@12.11.2
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY . .
+# `next build` reads no settings: they are checked when the server first needs them.
+RUN pnpm build && pnpm build:scripts
+
+FROM node:24-bookworm-slim
+ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0
+WORKDIR /app
+COPY --from=build --chown=node:node /app/.next/standalone ./
+COPY --from=build --chown=node:node /app/.next/static ./.next/static
+COPY --from=build --chown=node:node /app/public ./public
+COPY --from=build --chown=node:node /app/drizzle ./drizzle
+# `node scripts/partner.js create|set-password …` from Coolify's terminal.
+COPY --from=build --chown=node:node /app/dist/scripts ./scripts
+USER node
+EXPOSE 3000
+CMD ["sh", "-c", "node scripts/migrate.js && node server.js"]

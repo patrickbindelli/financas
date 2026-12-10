@@ -9,7 +9,7 @@ import { formatDate } from "@/lib/dates/dates";
 import { formatBRL } from "@/lib/money/money";
 import { getOpeningBalance } from "@/lib/opening-balance/opening-balance";
 import { getReserve, historyOf, type ReserveHistoryEntry } from "@/lib/reserves/reserves";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { withPartner } from "@/db/with-partner";
 
 import { ReserveShortcuts } from "../reserve-shortcuts";
 import { AdjustBalance } from "./adjust-balance";
@@ -38,66 +38,67 @@ export default function ReservePage({ params }: PageProps<"/reservas/[id]">) {
 async function ReserveView({ params }: { params: PageProps<"/reservas/[id]">["params"] }) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const db = await createSupabaseServerClient();
-  const [found, opening] = await Promise.all([getReserve(db, id), getOpeningBalance(db)]);
-  // A Reserve can only exist once there is an Opening balance.
-  if (!found || !opening) notFound();
-  const { reserve, entries } = found;
-  const archived = reserve.archivedAt !== null;
-  const lines = historyOf(reserve.startingBalance, entries);
+  return withPartner(async (db) => {
+    const [found, opening] = await Promise.all([getReserve(db, id), getOpeningBalance(db)]);
+    // A Reserve can only exist once there is an Opening balance.
+    if (!found || !opening) notFound();
+    const { reserve, entries } = found;
+    const archived = reserve.archivedAt !== null;
+    const lines = historyOf(reserve.startingBalance, entries);
 
-  return (
-    <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start lg:gap-8">
-      <section
-        aria-labelledby="reserve-name"
-        className="flex flex-col gap-4 rounded-xl p-4 ring-1 ring-foreground/10 lg:sticky lg:top-6"
-      >
-        <div className="flex items-start justify-between gap-2">
-          <h1 id="reserve-name" className="text-2xl font-semibold">
-            <ReserveChip reserve={reserve} archived={archived} className="text-base" />
-          </h1>
-          <ReserveMenu reserve={reserve} />
-        </div>
-        <div className="flex flex-col gap-0.5">
-          <span className="text-xs text-muted-foreground">Saldo</span>
-          <SignedAmount amount={reserve.balance} kind="plain" className="text-3xl font-semibold" />
-        </div>
-        {!archived && (
-          <div className="flex flex-wrap gap-2">
-            <AdjustBalance reserveId={reserve.id} balance={reserve.balance} openingDate={opening.date} />
-            <ReserveShortcuts reserveId={reserve.id} name={reserve.name} />
+    return (
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[20rem_minmax(0,1fr)] lg:items-start lg:gap-8">
+        <section
+          aria-labelledby="reserve-name"
+          className="flex flex-col gap-4 rounded-xl p-4 ring-1 ring-foreground/10 lg:sticky lg:top-6"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <h1 id="reserve-name" className="text-2xl font-semibold">
+              <ReserveChip reserve={reserve} archived={archived} className="text-base" />
+            </h1>
+            <ReserveMenu reserve={reserve} />
           </div>
-        )}
-      </section>
-
-      <section aria-labelledby="reserve-history" className="flex flex-col gap-2">
-        <h2 id="reserve-history" className="text-sm font-medium text-muted-foreground">
-          Histórico
-        </h2>
-        <ol className="flex flex-col rounded-xl ring-1 ring-foreground/10">
-          {lines.map((line) =>
-            line.kind === "starting" ? (
-              <HistoryItem
-                key="starting"
-                label="Saldo de partida"
-                detail="Antes de usarem o app"
-                amount={<SignedAmount amount={line.amount} kind="plain" />}
-                balance={line.balance}
-              />
-            ) : (
-              <EntryItem
-                key={line.id}
-                entry={line}
-                balance={line.balance}
-                editable={!archived}
-                openingDate={opening.date}
-              />
-            ),
+          <div className="flex flex-col gap-0.5">
+            <span className="text-xs text-muted-foreground">Saldo</span>
+            <SignedAmount amount={reserve.balance} kind="plain" className="text-3xl font-semibold" />
+          </div>
+          {!archived && (
+            <div className="flex flex-wrap gap-2">
+              <AdjustBalance reserveId={reserve.id} balance={reserve.balance} openingDate={opening.date} />
+              <ReserveShortcuts reserveId={reserve.id} name={reserve.name} />
+            </div>
           )}
-        </ol>
-      </section>
-    </div>
-  );
+        </section>
+
+        <section aria-labelledby="reserve-history" className="flex flex-col gap-2">
+          <h2 id="reserve-history" className="text-sm font-medium text-muted-foreground">
+            Histórico
+          </h2>
+          <ol className="flex flex-col rounded-xl ring-1 ring-foreground/10">
+            {lines.map((line) =>
+              line.kind === "starting" ? (
+                <HistoryItem
+                  key="starting"
+                  label="Saldo de partida"
+                  detail="Antes de usarem o app"
+                  amount={<SignedAmount amount={line.amount} kind="plain" />}
+                  balance={line.balance}
+                />
+              ) : (
+                <EntryItem
+                  key={line.id}
+                  entry={line}
+                  balance={line.balance}
+                  editable={!archived}
+                  openingDate={opening.date}
+                />
+              ),
+            )}
+          </ol>
+        </section>
+      </div>
+    );
+  });
 }
 
 function EntryItem({

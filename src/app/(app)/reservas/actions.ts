@@ -2,6 +2,8 @@
 
 import { refresh } from "next/cache";
 
+import { withPartner } from "@/db/with-partner";
+
 import {
   type AdjustmentEditInput,
   type AdjustmentInput,
@@ -14,7 +16,6 @@ import {
   updateAdjustment,
   updateReserve,
 } from "@/lib/reserves/reserves";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 /** Refreshes the page once a write went through, and passes the result on. */
 function done<R extends { ok: boolean }>(result: R): R {
@@ -23,29 +24,29 @@ function done<R extends { ok: boolean }>(result: R): R {
 }
 
 export async function createReserveAction(values: ReserveInput) {
-  return done(await createReserve(await createSupabaseServerClient(), values));
+  return done(await withPartner((db) => createReserve(db, values)));
 }
 
 export async function updateReserveAction(id: string, values: ReserveInput) {
-  return done(await updateReserve(await createSupabaseServerClient(), id, values));
+  return done(await withPartner((db) => updateReserve(db, id, values)));
 }
 
 export async function archiveReserveAction(id: string) {
-  return done(await archiveReserve(await createSupabaseServerClient(), id));
+  return done(await withPartner((db) => archiveReserve(db, id)));
 }
 
 export async function restoreReserveAction(id: string) {
-  return done(await restoreReserve(await createSupabaseServerClient(), id));
+  return done(await withPartner((db) => restoreReserve(db, id)));
 }
 
 export async function recordAdjustmentAction(reserveId: string, values: AdjustmentInput) {
-  return done(await recordAdjustment(await createSupabaseServerClient(), reserveId, values));
+  return done(await withPartner((db) => recordAdjustment(db, reserveId, values)));
 }
 
 export async function updateAdjustmentAction(id: string, values: AdjustmentEditInput) {
-  return done(await updateAdjustment(await createSupabaseServerClient(), id, values));
+  return done(await withPartner((db) => updateAdjustment(db, id, values)));
 }
 
 export async function deleteAdjustmentAction(id: string) {
-  return done(await deleteAdjustment(await createSupabaseServerClient(), id));
+  return done(await withPartner((db) => deleteAdjustment(db, id)));
 }

@@ -23,8 +23,8 @@ export default defineConfig({
   webServer: {
     command: `pnpm next dev --port ${PORT}`,
     url: `http://localhost:${PORT}`,
-    // Reset emails must link back to this server, not the :3000 dev server.
-    env: { SITE_URL: `http://localhost:${PORT}` },
+    // Better Auth trusts requests from its own address only.
+    env: { BETTER_AUTH_URL: `http://localhost:${PORT}` },
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },

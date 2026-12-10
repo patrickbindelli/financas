@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 
 import { today } from "@/lib/dates/dates";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { withPartner } from "@/db/with-partner";
 
 import { OpeningBalanceSetup } from "../_opening-balance/opening-balance-setup";
 import { loadFormOptions, loadPlanPreset } from "../_transactions/options";
@@ -25,11 +25,10 @@ export default function AddPage({ searchParams }: PageProps<"/adicionar">) {
 }
 
 async function QuickAdd({ searchParams }: { searchParams: PageProps<"/adicionar">["searchParams"] }) {
-  const [{ reserva, tipo, plano }, db] = await Promise.all([
-    searchParams,
-    createSupabaseServerClient(),
-  ]);
-  const [options, planned] = await Promise.all([loadFormOptions(db), loadPlanPreset(db, plano)]);
+  const { reserva, tipo, plano } = await searchParams;
+  const [options, planned] = await withPartner((db, partner) =>
+    Promise.all([loadFormOptions(db, partner), loadPlanPreset(db, plano)]),
+  );
   if (!options) return <OpeningBalanceSetup today={today()} />;
   return <TransactionForm options={options} preset={planned ?? presetFrom(reserva, tipo)} />;
 }

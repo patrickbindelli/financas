@@ -17,7 +17,7 @@ import {
 } from "@/lib/opening-balance/opening-balance";
 import { listPlan, projectedLeftover } from "@/lib/plan/plan";
 import { listReserves, type Reserve } from "@/lib/reserves/reserves";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { withPartner } from "@/db/with-partner";
 import { groupByDay } from "@/lib/transactions/display";
 import {
   getSpendingByCategory,
@@ -49,35 +49,36 @@ export default function Home() {
 }
 
 async function Summary() {
-  const db = await createSupabaseServerClient();
-  const [opening, expected] = await Promise.all([
-    getOpeningBalance(db),
-    getExpectedBalance(db),
-  ]);
-  if (!opening || expected === null) return <OpeningBalanceSetup today={today()} />;
+  return withPartner(async (db) => {
+    const [opening, expected] = await Promise.all([
+      getOpeningBalance(db),
+      getExpectedBalance(db),
+    ]);
+    if (!opening || expected === null) return <OpeningBalanceSetup today={today()} />;
 
-  const period = currentPeriod();
-  const [totals, spending, transactions, partners, reserves, plan] = await Promise.all([
-    getTotals(db, period),
-    getSpendingByCategory(db, period),
-    listPeriod(db, period),
-    listPartners(db),
-    listReserves(db),
-    listPlan(db, period),
-  ]);
-  // Shown once the Current Period has a Plan.
-  const projected = plan.length > 0 ? projectedLeftover(totals.leftover, plan) : null;
+    const period = currentPeriod();
+    const [totals, spending, transactions, partners, reserves, plan] = await Promise.all([
+      getTotals(db, period),
+      getSpendingByCategory(db, period),
+      listPeriod(db, period),
+      listPartners(db),
+      listReserves(db),
+      listPlan(db, period),
+    ]);
+    // Shown once the Current Period has a Plan.
+    const projected = plan.length > 0 ? projectedLeftover(totals.leftover, plan) : null;
 
-  return (
-    <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-      <div className="flex flex-col gap-6">
-        <ExpectedBalance amount={expected} opening={opening} />
-        <PeriodSummary period={period} totals={totals} projected={projected} spending={spending} />
-        {reserves.active.length > 0 && <ReservesCard reserves={reserves.active} />}
+    return (
+      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
+        <div className="flex flex-col gap-6">
+          <ExpectedBalance amount={expected} opening={opening} />
+          <PeriodSummary period={period} totals={totals} projected={projected} spending={spending} />
+          {reserves.active.length > 0 && <ReservesCard reserves={reserves.active} />}
+        </div>
+        <LatestTransactions transactions={transactions} partners={partners} />
       </div>
-      <LatestTransactions transactions={transactions} partners={partners} />
-    </div>
-  );
+    );
+  });
 }
 
 function ExpectedBalance({ amount, opening }: { amount: number; opening: OpeningBalance }) {

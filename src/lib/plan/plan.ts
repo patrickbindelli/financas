@@ -1,5 +1,9 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
+
+import { type DbError, dbError } from "@/db/errors";
+import type { PartnerDb } from "@/db/partner";
+import { categories, partners, plannedItems, reserves, transactions } from "@/db/schema";
 
 import type { Category } from "@/lib/categories/categories";
 import {
@@ -159,73 +163,63 @@ export type PlanEntry = PlannedItem & {
   reserve: Chip<Reserve> | null;
 };
 
-type ChipRow = {
-  id: string;
-  name: string;
-  color: Category["color"];
-  icon: Category["icon"];
-  archived_at: string | null;
-};
+type ChipRow = { id: string; name: string; color: string; icon: string; archivedAt: string | null };
 
-type PartnerRow = { user_id: string; display_name: string; avatar_color: Partner["avatarColor"] };
-
-type Row = {
-  id: string;
-  kind: PlannedItemKind;
-  name: string | null;
-  amount: number;
-  period: string;
-  date: string;
-  earner_id: string | null;
-  category_id: string | null;
-  reserve_id: string | null;
-  copied_from: string | null;
-  earner: PartnerRow | null;
-  category: ChipRow | null;
-  reserve: ChipRow | null;
-  // One-to-one through the unique `transactions.planned_item_id`.
-  link: { id: string; amount: number } | { id: string; amount: number }[] | null;
-};
-
-const COLUMNS =
-  "id, kind, name, amount, period, date, earner_id, category_id, reserve_id, copied_from, " +
-  "earner:partners!earner_id(user_id, display_name, avatar_color), " +
-  "category:categories(id, name, color, icon, archived_at), " +
-  "reserve:reserves(id, name, color, icon, archived_at), " +
-  "link:transactions(id, amount)";
-
-const toChip = (row: ChipRow | null) =>
+const toChip = <T extends { color: string; icon: string }>(row: ChipRow | null) =>
   row && {
     id: row.id,
     name: row.name,
-    color: row.color,
-    icon: row.icon,
-    archived: row.archived_at !== null,
+    color: row.color as T["color"],
+    icon: row.icon as T["icon"],
+    archived: row.archivedAt !== null,
   };
 
-function toEntry(row: Row): PlanEntry {
-  const link = Array.isArray(row.link) ? (row.link[0] ?? null) : row.link;
-  return {
-    id: row.id,
-    kind: row.kind,
-    name: row.name,
-    amount: row.amount,
-    period: row.period,
-    date: row.date,
-    earnerId: row.earner_id,
-    categoryId: row.category_id,
-    reserveId: row.reserve_id,
-    copiedFrom: row.copied_from,
-    link: link && { transactionId: link.id, amount: link.amount },
-    earner: row.earner && {
-      id: row.earner.user_id,
-      name: row.earner.display_name,
-      avatarColor: row.earner.avatar_color,
-    },
-    category: toChip(row.category),
-    reserve: toChip(row.reserve),
-  };
+/** Planned items with their link and what the Plan page shows beside them. */
+function selectPlan(db: PartnerDb) {
+  return db
+    .select({
+      id: plannedItems.id,
+      kind: plannedItems.kind,
+      name: plannedItems.name,
+      amount: plannedItems.amount,
+      period: plannedItems.period,
+      date: plannedItems.date,
+      earnerId: plannedItems.earnerId,
+      categoryId: plannedItems.categoryId,
+      reserveId: plannedItems.reserveId,
+      copiedFrom: plannedItems.copiedFrom,
+      earner: { id: partners.userId, name: partners.displayName, avatarColor: partners.avatarColor },
+      category: {
+        id: categories.id,
+        name: categories.name,
+        color: categories.color,
+        icon: categories.icon,
+        archivedAt: categories.archivedAt,
+      },
+      reserve: {
+        id: reserves.id,
+        name: reserves.name,
+        color: reserves.color,
+        icon: reserves.icon,
+        archivedAt: reserves.archivedAt,
+      },
+      // One-to-one through the unique `transactions.planned_item_id`.
+      link: { transactionId: transactions.id, amount: transactions.amount },
+    })
+    .from(plannedItems)
+    .leftJoin(partners, eq(partners.userId, plannedItems.earnerId))
+    .leftJoin(categories, eq(categories.id, plannedItems.categoryId))
+    .leftJoin(reserves, eq(reserves.id, plannedItems.reserveId))
+    .leftJoin(transactions, eq(transactions.plannedItemId, plannedItems.id));
 }
+
+type Row = Awaited<ReturnType<typeof selectPlan>>[number];
+
+const toEntry = (row: Row): PlanEntry => ({
+  ...row,
+  category: toChip<Category>(row.category),
+  reserve: toChip<Reserve>(row.reserve),
+});
 
 /** A name to show for an item: a contribution goes by its Reserve's. */
 export function itemName(entry: Pick<PlanEntry, "name" | "reserve">): string {
@@ -236,28 +230,21 @@ export function itemName(entry: Pick<PlanEntry, "name" | "reserve">): string {
  * A Period's Planned items, each with its link, sorted by date, then name. A
  * contribution has no name of its own, so it comes first among its date's.
  */
-export async function listPlan(db: SupabaseClient, period: Period): Promise<PlanEntry[]> {
-  const { data, error } = await db
-    .from("planned_items")
-    .select(COLUMNS)
-    .eq("period", period)
-    .order("date")
-    .order("name", { nullsFirst: true })
-    .order("created_at")
-    .returns<Row[]>();
-  if (error) throw error;
-  return data.map(toEntry);
+export async function listPlan(db: PartnerDb, period: Period): Promise<PlanEntry[]> {
+  const rows = await selectPlan(db)
+    .where(eq(plannedItems.period, period))
+    .orderBy(
+      asc(plannedItems.date),
+      sql`${plannedItems.name} asc nulls first`,
+      asc(plannedItems.createdAt),
+    );
+  return rows.map(toEntry);
 }
 
 /** One Planned item, or null. */
-export async function getPlannedItem(db: SupabaseClient, id: string): Promise<PlanEntry | null> {
-  const { data, error } = await db
-    .from("planned_items")
-    .select(COLUMNS)
-    .eq("id", id)
-    .maybeSingle<Row>();
-  if (error) throw error;
-  return data && toEntry(data);
+export async function getPlannedItem(db: PartnerDb, id: string): Promise<PlanEntry | null> {
+  const [row] = await selectPlan(db).where(eq(plannedItems.id, id));
+  return row ? toEntry(row) : null;
 }
 
 /**
@@ -266,7 +253,7 @@ export async function getPlannedItem(db: SupabaseClient, id: string): Promise<Pl
  * first.
  */
 export async function linkCandidates(
-  db: SupabaseClient,
+  db: PartnerDb,
   item: Pick<PlannedItem, "kind" | "period" | "reserveId">,
 ): Promise<Transaction[]> {
   const transactions = await listPeriod(db, item.period);
@@ -340,14 +327,12 @@ function toRow(values: PlannedItemInput, period: Period) {
       name: v.kind === "contribution" ? null : v.name,
       amount: v.amount,
       date: v.date,
-      earner_id: v.kind === "income" ? v.earnerId : null,
-      category_id: v.kind === "bill" ? v.categoryId : null,
-      reserve_id: v.kind === "contribution" ? v.reserveId : null,
+      earnerId: v.kind === "income" ? (v.earnerId ?? null) : null,
+      categoryId: v.kind === "bill" ? (v.categoryId ?? null) : null,
+      reserveId: v.kind === "contribution" ? (v.reserveId ?? null) : null,
     },
   };
 }
-
-type DbError = { code?: string; message?: string; details?: string };
 
 /** Database refusals a Partner can fix, by the name the database raises. */
 const REFUSALS: Record<string, Failure<PlannedItemField>> = {
@@ -362,12 +347,39 @@ const REFUSALS: Record<string, Failure<PlannedItemField>> = {
   reserve_archived: fail(messages.reserveArchived, "reserveId"),
 };
 
+/** Marks a write that matched no row: the other Partner removed it meanwhile. */
+const GONE = "gone";
+
+/**
+ * Runs one write in a savepoint and returns the rows it stored, so a refusal
+ * rolls back only this write.
+ */
+async function write<T>(
+  db: PartnerDb,
+  query: (tx: PartnerDb) => Promise<T[]>,
+): Promise<{ ok: true; rows: T[] } | { ok: false; error: DbError }> {
+  try {
+    return { ok: true, rows: await db.transaction((tx) => query(tx as PartnerDb)) };
+  } catch (error) {
+    return { ok: false, error: dbError(error) };
+  }
+}
+
+/** Like `write`, for a write of one row: no row is reported as `GONE`. */
+async function writeOne<T>(db: PartnerDb, query: (tx: PartnerDb) => Promise<T[]>) {
+  const result = await write(db, query);
+  if (result.ok && result.rows.length === 0) {
+    return { ok: false as const, error: { code: GONE } as DbError };
+  }
+  return result;
+}
+
 /** Turns a database refusal into the pt-BR message a Partner should see. */
 function failure<F extends string>(
   error: DbError,
   { gone = messages.planItemGone as string } = {},
 ): Failure<F> {
-  if (error.code === "PGRST116") return fail(gone);
+  if (error.code === GONE) return fail(gone);
   // Two Partners' writes waited on each other and the database cancelled this
   // one. Nothing was saved, and trying again works.
   if (error.code === "40P01" || error.code === "40001") return fail(messages.concurrentChange);
@@ -391,70 +403,77 @@ function failure<F extends string>(
 
 /** Adds a Planned item to a Period's Plan. */
 export async function createPlannedItem(
-  db: SupabaseClient,
+  db: PartnerDb,
   period: Period,
   values: PlannedItemInput,
 ): Promise<PlannedItemResult> {
   const valid = toRow(values, period);
   if (!valid.ok) return valid;
-  const { data, error } = await db
-    .from("planned_items")
-    .insert({ ...valid.row, period })
-    .select("id")
-    .single<{ id: string }>();
-  if (error) return failure(error);
-  return { ok: true, id: data.id };
+  const result = await writeOne(db, (tx) =>
+    tx
+      .insert(plannedItems)
+      .values({ ...valid.row, period })
+      .returning({ id: plannedItems.id }),
+  );
+  if (!result.ok) return failure(result.error);
+  return { ok: true, id: result.rows[0].id };
 }
 
 /** Changes a Planned item's name, amount, date, and Earner, Category or Reserve. */
 export async function updatePlannedItem(
-  db: SupabaseClient,
+  db: PartnerDb,
   id: string,
   period: Period,
   values: PlannedItemInput,
 ): Promise<PlannedItemResult> {
   const valid = toRow(values, period);
   if (!valid.ok) return valid;
-  const { data, error } = await db
-    .from("planned_items")
-    .update(valid.row)
-    .eq("id", id)
-    .select("id")
-    .single<{ id: string }>();
-  if (error) return failure(error);
-  return { ok: true, id: data.id };
+  const result = await writeOne(db, (tx) =>
+    tx
+      .update(plannedItems)
+      .set(valid.row)
+      .where(eq(plannedItems.id, id))
+      .returning({ id: plannedItems.id }),
+  );
+  if (!result.ok) return failure(result.error);
+  return { ok: true, id: result.rows[0].id };
 }
 
 /** Removes a Planned item. A Transaction fulfilling it stays. */
 export async function deletePlannedItem(
-  db: SupabaseClient,
+  db: PartnerDb,
   id: string,
 ): Promise<{ ok: true } | Failure> {
-  const { error } = await db.from("planned_items").delete().eq("id", id).select("id").single();
-  if (error) return failure(error);
+  const result = await writeOne(db, (tx) =>
+    tx.delete(plannedItems).where(eq(plannedItems.id, id)).returning({ id: plannedItems.id }),
+  );
+  if (!result.ok) return failure(result.error);
   return { ok: true };
 }
 
 /** Links a recorded Transaction to a pending item. */
 export async function link(
-  db: SupabaseClient,
+  db: PartnerDb,
   itemId: string,
   transactionId: string,
 ): Promise<{ ok: true } | Failure> {
-  const { error } = await db
-    .from("transactions")
-    .update({ planned_item_id: itemId })
-    .eq("id", transactionId)
-    // Linked meanwhile by the other Partner: no row matches.
-    .is("planned_item_id", null)
-    .select("id")
-    .single();
-  if (error?.code === "PGRST116") {
+  const result = await writeOne(db, (tx) =>
+    tx
+      .update(transactions)
+      .set({ plannedItemId: itemId })
+      // Linked meanwhile by the other Partner: no row matches.
+      .where(and(eq(transactions.id, transactionId), isNull(transactions.plannedItemId)))
+      .returning({ id: transactions.id }),
+  );
+  if (!result.ok && result.error.code === GONE) {
     // No row matched: linked meanwhile, or deleted.
-    const { data } = await db.from("transactions").select("id").eq("id", transactionId).maybeSingle();
-    return fail(data ? messages.planLinkTaken : messages.transactionGone);
+    const [still] = await db
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(eq(transactions.id, transactionId));
+    return fail(still ? messages.planLinkTaken : messages.transactionGone);
   }
-  if (error) return failure(error);
+  if (!result.ok) return failure(result.error);
   return { ok: true };
 }
 
@@ -472,7 +491,7 @@ const TRANSACTION_KIND: Record<PlannedItemKind, TransactionKind> = {
  * form's.
  */
 export async function recordPlannedItem(
-  db: SupabaseClient,
+  db: PartnerDb,
   itemId: string,
   { amount }: { amount: string },
 ): Promise<{ ok: true } | Failure<"amount">> {
@@ -506,15 +525,17 @@ export async function recordPlannedItem(
 }
 
 /** Makes a fulfilled item pending again, keeping its Transaction. */
-export async function unlink(db: SupabaseClient, itemId: string): Promise<{ ok: true } | Failure> {
-  const { data, error } = await db
-    .from("transactions")
-    .update({ planned_item_id: null })
-    .eq("planned_item_id", itemId)
-    .select("id");
-  if (error) return failure(error);
+export async function unlink(db: PartnerDb, itemId: string): Promise<{ ok: true } | Failure> {
+  const result = await write(db, (tx) =>
+    tx
+      .update(transactions)
+      .set({ plannedItemId: null })
+      .where(eq(transactions.plannedItemId, itemId))
+      .returning({ id: transactions.id }),
+  );
+  if (!result.ok) return failure(result.error);
   // Unlinked meanwhile by the other Partner, or its Transaction deleted.
-  if (data.length === 0) return fail(messages.planAlreadyUnlinked);
+  if (result.rows.length === 0) return fail(messages.planAlreadyUnlinked);
   return { ok: true };
 }
 
@@ -569,7 +590,7 @@ export function copyChoicesFrom(
 }
 
 /** The copy picker for a Period's Plan. */
-export async function copyChoices(db: SupabaseClient, period: Period): Promise<CopyChoice[]> {
+export async function copyChoices(db: PartnerDb, period: Period): Promise<CopyChoice[]> {
   const [previous, current] = await Promise.all([
     listPlan(db, shiftPeriod(period, -1)),
     listPlan(db, period),
@@ -596,7 +617,7 @@ const copyInput = z
  * all in one statement: either every copy is made or none is.
  */
 export async function copyFromPrevious(
-  db: SupabaseClient,
+  db: PartnerDb,
   period: Period,
   choices: readonly CopyInput[],
 ): Promise<{ ok: true; count: number } | Failure> {
@@ -606,7 +627,7 @@ export async function copyFromPrevious(
   const sources = new Map(
     (await listPlan(db, shiftPeriod(period, -1))).map((item) => [item.id, item]),
   );
-  const rows = [];
+  const rows: (typeof plannedItems.$inferInsert & { copiedFrom: string })[] = [];
   for (const choice of parsed.data) {
     const source = sources.get(choice.sourceId);
     if (!source) return fail(messages.planItemGone);
@@ -616,20 +637,22 @@ export async function copyFromPrevious(
       name: source.name,
       amount: source.amount,
       date: nextPeriodDate(source.date),
-      earner_id: source.earnerId,
-      category_id: source.kind === "bill" ? (choice.categoryId ?? source.categoryId) : null,
-      reserve_id: source.kind === "contribution" ? (choice.reserveId ?? source.reserveId) : null,
-      copied_from: source.id,
+      earnerId: source.earnerId,
+      categoryId: source.kind === "bill" ? (choice.categoryId ?? source.categoryId) : null,
+      reserveId: source.kind === "contribution" ? (choice.reserveId ?? source.reserveId) : null,
+      copiedFrom: source.id,
     });
   }
 
-  const { error } = await db.from("planned_items").insert(rows);
-  if (error?.message === "plan_copy_source") {
+  const result = await write(db, (tx) =>
+    tx.insert(plannedItems).values(rows).returning({ id: plannedItems.id }),
+  );
+  if (!result.ok && result.error.message === "plan_copy_source") {
     // A chosen item deleted by the other Partner meanwhile no longer counts
     // as the previous Period's.
     const still = new Set((await listPlan(db, shiftPeriod(period, -1))).map((item) => item.id));
-    if (rows.some((row) => !still.has(row.copied_from))) return fail(messages.planItemGone);
+    if (rows.some((row) => !still.has(row.copiedFrom))) return fail(messages.planItemGone);
   }
-  if (error) return failure(error);
+  if (!result.ok) return failure(result.error);
   return { ok: true, count: rows.length };
 }

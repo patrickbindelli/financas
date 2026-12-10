@@ -4,7 +4,7 @@ import { Suspense, useId } from "react";
 import { CategoryChip } from "@/components/category-chip";
 import { Button } from "@/components/ui/button";
 import { type Category, listCategories } from "@/lib/categories/categories";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { withPartner } from "@/db/with-partner";
 
 import { CategoryDialog } from "./category-dialog";
 import { CategoryRowActions } from "./category-row-actions";
@@ -33,21 +33,22 @@ export default function CategoriesPage() {
 }
 
 async function CategoryLists() {
-  const db = await createSupabaseServerClient();
-  const { active, archived } = await listCategories(db);
+  return withPartner(async (db) => {
+    const { active, archived } = await listCategories(db);
 
-  return (
-    <>
-      <CategorySection title="Ativas" categories={active} />
-      {archived.length > 0 && (
-        <CategorySection
-          title="Arquivadas"
-          description="Não aparecem para novos gastos, mas o histórico continua."
-          categories={archived}
-        />
-      )}
-    </>
-  );
+    return (
+      <>
+        <CategorySection title="Ativas" categories={active} />
+        {archived.length > 0 && (
+          <CategorySection
+            title="Arquivadas"
+            description="Não aparecem para novos gastos, mas o histórico continua."
+            categories={archived}
+          />
+        )}
+      </>
+    );
+  });
 }
 
 function CategorySection({

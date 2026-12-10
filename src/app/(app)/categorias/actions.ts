@@ -2,6 +2,8 @@
 
 import { refresh } from "next/cache";
 
+import { withPartner } from "@/db/with-partner";
+
 import {
   archiveCategory,
   type CategoryInput,
@@ -10,7 +12,6 @@ import {
   restoreCategory,
   updateCategory,
 } from "@/lib/categories/categories";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export type CategoryFormState = { ok?: boolean; error?: string; id?: string };
 
@@ -33,25 +34,21 @@ export async function createCategoryAction(
   _previous: CategoryFormState,
   formData: FormData,
 ): Promise<CategoryFormState> {
-  const db = await createSupabaseServerClient();
-  return done(await createCategory(db, fields(formData)));
+  return done(await withPartner((db) => createCategory(db, fields(formData))));
 }
 
 export async function updateCategoryAction(
   _previous: CategoryFormState,
   formData: FormData,
 ): Promise<CategoryFormState> {
-  const db = await createSupabaseServerClient();
   const id = String(formData.get("id") ?? "");
-  return done(await updateCategory(db, id, fields(formData)));
+  return done(await withPartner((db) => updateCategory(db, id, fields(formData))));
 }
 
 export async function archiveCategoryAction(id: string): Promise<CategoryFormState> {
-  const db = await createSupabaseServerClient();
-  return done(await archiveCategory(db, id));
+  return done(await withPartner((db) => archiveCategory(db, id)));
 }
 
 export async function restoreCategoryAction(id: string): Promise<CategoryFormState> {
-  const db = await createSupabaseServerClient();
-  return done(await restoreCategory(db, id));
+  return done(await withPartner((db) => restoreCategory(db, id)));
 }

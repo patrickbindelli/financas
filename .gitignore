@@ -35,9 +35,6 @@ yarn-error.log*
 !.env.example
 !.env.compose
 
-# vercel
-.vercel
-
 # typescript
 *.tsbuildinfo
 next-env.d.ts
@@ -49,3 +46,4 @@ next-env.d.ts
 
 # Written by the Next.js CLI; Claude Code reads CLAUDE.md instead.
 AGENTS.md
+/dist

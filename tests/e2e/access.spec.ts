@@ -74,7 +74,7 @@ test("a session survives closing and reopening the browser", async ({
 test("session cookies outlive the browser session", async ({ page }) => {
   await goToSignedIn(page, "/");
   const cookies = await page.context().cookies();
-  const auth = cookies.filter((c) => c.name.startsWith("sb-"));
+  const auth = cookies.filter((c) => c.name.startsWith("better-auth."));
   expect(auth.length).toBeGreaterThan(0);
   // expires = -1 would be a session cookie, dropped when the browser closes.
   for (const cookie of auth) {

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useActionState } from "react";
 
@@ -46,12 +45,6 @@ export function SignInForm() {
         <Button type="submit" disabled={pending}>
           Entrar
         </Button>
-        <Link
-          href="/recuperar-senha"
-          className="text-center text-sm text-muted-foreground underline-offset-4 hover:underline"
-        >
-          Esqueci minha senha
-        </Link>
       </FieldGroup>
     </form>
   );

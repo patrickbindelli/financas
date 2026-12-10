@@ -28,7 +28,7 @@ A value from the URL that is passed to a typed column (an id, a Period, a date) 
 
 ## Redirects stay inside the app
 
-A redirect target that comes from the request (a query parameter, a form field) goes through `safeNext` from `src/lib/safe-next.ts`. Links to the app itself, such as the ones in emails, are built with `siteUrl()`. The lint rule against reading `origin`/`host` headers is only a safety net: it misses `referer`, `request.nextUrl.origin` and `new URL(path, request.url)`, so check for those by eye.
+A redirect target that comes from the request (a query parameter, a form field) goes through `safeNext` from `src/lib/safe-next.ts`. Never build a redirect target from request headers such as `origin`, `host` or `referer`.
 
 # Interface
 

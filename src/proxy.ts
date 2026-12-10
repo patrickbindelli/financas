@@ -1,10 +1,9 @@
-import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 
-import { supabaseEnv } from "@/lib/supabase/env";
+import { getAuth } from "@/lib/auth/auth";
 
 /** Pages a signed-out visitor may open. Everything else needs a Partner. */
-const PUBLIC_PATHS = ["/entrar", "/recuperar-senha", "/auth/confirm"];
+const PUBLIC_PATHS = ["/entrar"];
 
 function isPublic(pathname: string) {
   return PUBLIC_PATHS.some(
@@ -13,50 +12,48 @@ function isPublic(pathname: string) {
 }
 
 /**
- * Refreshes the Supabase session cookie on every request and sends signed-out
- * visitors to sign-in. Data is protected separately by Row Level Security.
+ * The visitor's session, with any refreshed cookie to pass on. When it can't
+ * be read (the database is down), the visitor counts as signed out, so the
+ * sign-in page still loads; signing in then reports the failure.
+ */
+async function readSession(request: NextRequest) {
+  try {
+    const { headers, response } = await getAuth().api.getSession({
+      headers: request.headers,
+      returnHeaders: true,
+    });
+    return { sessionHeaders: headers, signedIn: Boolean(response) };
+  } catch (error) {
+    console.error("Couldn't read the session; treating the visitor as signed out", error);
+    return { sessionHeaders: new Headers(), signedIn: false };
+  }
+}
+
+/**
+ * Sends signed-out visitors to sign-in, and passes on the session cookie when
+ * Better Auth refreshes it (at most daily). Runs on Node, so it reads the
+ * session from the database. Data is guarded again by `withPartner`.
  */
 export async function proxy(request: NextRequest) {
-  let response = NextResponse.next({ request });
-  const { url, publishableKey } = supabaseEnv();
-  const supabase = createServerClient(url, publishableKey, {
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
-      },
-      setAll(cookiesToSet) {
-        for (const { name, value } of cookiesToSet) {
-          request.cookies.set(name, value);
-        }
-        response = NextResponse.next({ request });
-        for (const { name, value, options } of cookiesToSet) {
-          response.cookies.set(name, value, options);
-        }
-      },
-    },
-  });
-
-  const { data } = await supabase.auth.getClaims();
-  const signedIn = Boolean(data?.claims);
+  const { sessionHeaders, signedIn } = await readSession(request);
   const { pathname, search } = request.nextUrl;
 
-  const redirectTo = (target: URL) => {
-    const redirect = NextResponse.redirect(target);
-    for (const cookie of response.cookies.getAll()) {
-      redirect.cookies.set(cookie);
+  const withSessionCookies = (response: NextResponse) => {
+    for (const cookie of sessionHeaders.getSetCookie()) {
+      response.headers.append("set-cookie", cookie);
     }
-    return redirect;
+    return response;
   };
 
   if (!signedIn && !isPublic(pathname)) {
     const target = new URL("/entrar", request.url);
     target.searchParams.set("next", `${pathname}${search}`);
-    return redirectTo(target);
+    return withSessionCookies(NextResponse.redirect(target));
   }
   if (signedIn && pathname === "/entrar") {
-    return redirectTo(new URL("/", request.url));
+    return withSessionCookies(NextResponse.redirect(new URL("/", request.url)));
   }
-  return response;
+  return withSessionCookies(NextResponse.next({ request }));
 }
 
 export const config = {

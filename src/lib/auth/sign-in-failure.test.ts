@@ -1,8 +1,5 @@
-import {
-  AuthApiError,
-  AuthRetryableFetchError,
-  AuthUnknownError,
-} from "@supabase/supabase-js";
+import { APIError } from "better-auth/api";
+import { DatabaseError } from "pg";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { signInFailure } from "./sign-in-failure";
@@ -18,15 +15,10 @@ function silencedConsoleError() {
 describe("signInFailure", () => {
   it("reports wrong credentials as a sign-in failure, without logging", () => {
     const log = silencedConsoleError();
-    const error = new AuthApiError("Invalid login credentials", 400, "invalid_credentials");
-
-    expect(signInFailure(error)).toBe("E-mail ou senha incorretos");
-    expect(log).not.toHaveBeenCalled();
-  });
-
-  it("reports an unconfirmed email the same way as wrong credentials", () => {
-    const log = silencedConsoleError();
-    const error = new AuthApiError("Email not confirmed", 400, "email_not_confirmed");
+    const error = new APIError("UNAUTHORIZED", {
+      message: "Invalid email or password",
+      code: "INVALID_EMAIL_OR_PASSWORD",
+    });
 
     expect(signInFailure(error)).toBe("E-mail ou senha incorretos");
     expect(log).not.toHaveBeenCalled();
@@ -34,11 +26,7 @@ describe("signInFailure", () => {
 
   it("asks the Partner to wait when sign-in is rate limited, without logging", () => {
     const log = silencedConsoleError();
-    const error = new AuthApiError(
-      "Request rate limit reached",
-      429,
-      "over_request_rate_limit",
-    );
+    const error = new APIError("TOO_MANY_REQUESTS", { message: "Too many requests" });
 
     expect(signInFailure(error)).toBe(
       "Muitas tentativas. Aguarde alguns minutos e tente novamente.",
@@ -46,13 +34,27 @@ describe("signInFailure", () => {
     expect(log).not.toHaveBeenCalled();
   });
 
+  it("reports another refusal of the account the same way as wrong credentials", () => {
+    const log = silencedConsoleError();
+    const error = new APIError("FORBIDDEN", {
+      message: "Email not verified",
+      code: "EMAIL_NOT_VERIFIED",
+    });
+
+    expect(signInFailure(error)).toBe("E-mail ou senha incorretos");
+    expect(log).not.toHaveBeenCalled();
+  });
+
   it.each([
-    ["the auth server is unreachable", new AuthRetryableFetchError("fetch failed", 0)],
-    ["the auth server answers 503", new AuthRetryableFetchError("Service Unavailable", 503)],
-    ["the response isn't JSON", new AuthUnknownError("Unexpected token <", new SyntaxError())],
-    // 401 and 403 come from the API key or JWT layer, never from the account.
-    ["the API key is rejected (401)", new AuthApiError("Invalid API key", 401, undefined)],
-    ["the request is forbidden (403)", new AuthApiError("Forbidden", 403, undefined)],
+    [
+      "the database refuses the query",
+      new DatabaseError('relation "user" does not exist', 0, "error"),
+    ],
+    [
+      "the database can't be reached",
+      Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:5432"), { code: "ECONNREFUSED" }),
+    ],
+    ["Better Auth fails on its side", new APIError("INTERNAL_SERVER_ERROR", { message: "boom" })],
     ["something else throws", new Error("boom")],
   ])("logs and reports an unexpected failure when %s", (_situation, error) => {
     const log = silencedConsoleError();

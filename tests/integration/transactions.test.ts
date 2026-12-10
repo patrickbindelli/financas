@@ -1,6 +1,8 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import type { PartnerDb } from "@/db/partner";
+import { categories } from "@/db/schema";
 import { type CalendarDate, periodOf, shiftPeriod, today } from "@/lib/dates/dates";
 import { spenderOf } from "@/lib/transactions/display";
 import { setOpeningBalance } from "@/lib/opening-balance/opening-balance";
@@ -17,16 +19,17 @@ import {
 } from "@/lib/transactions/transactions";
 
 import {
-  adminClient,
+  db,
   deleteTestCategories,
   partnerIds,
   resetLedger,
-  signedInClient,
+  run,
   TEST_PREFIX,
-} from "./clients";
+  type Who,
+} from "./db";
 
-let ana: SupabaseClient;
-let bruno: SupabaseClient;
+const ana: Who = "partnerA";
+const bruno: Who = "partnerB";
 let categoryIds: Record<string, string>;
 
 function daysAgo(n: number): CalendarDate {
@@ -35,21 +38,19 @@ function daysAgo(n: number): CalendarDate {
 }
 
 /** A client that fails the test if anything touches the database. */
-const noDatabase = new Proxy({} as SupabaseClient, {
+const noDatabase = new Proxy({} as PartnerDb, {
   get() {
     throw new Error("the database was called");
   },
 });
 
 beforeAll(async () => {
-  ana = await signedInClient("partnerA");
-  bruno = await signedInClient("partnerB");
-  const { data } = await ana.from("categories").select("id, name");
-  categoryIds = Object.fromEntries(data!.map((c) => [c.name, c.id]));
+  const data = await db.select({ id: categories.id, name: categories.name }).from(categories);
+  categoryIds = Object.fromEntries(data.map((c) => [c.name, c.id]));
 });
 beforeEach(async () => {
   await resetLedger();
-  const result = await setOpeningBalance(ana, {
+  const result = await run(ana, setOpeningBalance, {
     amount: "1.000,00",
     negative: false,
     date: daysAgo(90),
@@ -74,8 +75,8 @@ const income = (fields: Partial<TransactionInput> = {}): TransactionInput => ({
   ...fields,
 });
 
-async function created(input: TransactionInput, db = ana) {
-  const result = await createTransaction(db, input);
+async function created(input: TransactionInput, who = ana) {
+  const result = await run(who, createTransaction, input);
   if (!result.ok) throw new Error(result.error);
   return result.id;
 }
@@ -83,7 +84,7 @@ async function created(input: TransactionInput, db = ana) {
 describe("createTransaction", () => {
   it("records an Expense in centavos", async () => {
     const id = await created(expense({ description: "  Feira  " }));
-    expect(await getTransaction(ana, id)).toMatchObject({
+    expect(await run(ana, getTransaction, id)).toMatchObject({
       kind: "expense",
       amount: 4590,
       date: daysAgo(1),
@@ -96,12 +97,12 @@ describe("createTransaction", () => {
 
   it("records a refund as a negative Expense", async () => {
     const id = await created(expense({ amount: "200", refund: true, categoryId: categoryIds.Lazer }));
-    expect((await getTransaction(ana, id))?.amount).toBe(-20_000);
+    expect((await run(ana, getTransaction, id))?.amount).toBe(-20_000);
   });
 
   it("records an Income for its Earner, ignoring a refund flag", async () => {
     const id = await created(income({ earnerId: partnerIds.partnerB, refund: true }));
-    expect(await getTransaction(ana, id)).toMatchObject({
+    expect(await run(ana, getTransaction, id)).toMatchObject({
       kind: "income",
       amount: 800_000,
       category: null,
@@ -111,14 +112,14 @@ describe("createTransaction", () => {
 
   it("stores an empty description as none", async () => {
     const id = await created(expense({ description: "   " }));
-    expect((await getTransaction(ana, id))?.description).toBeNull();
+    expect((await run(ana, getTransaction, id))?.description).toBeNull();
   });
 
   it("moves a Transaction to the next Period when asked", async () => {
     const date = daysAgo(1);
     const period = shiftPeriod(periodOf(date), 1);
     const id = await created(income({ date, period }));
-    expect((await getTransaction(ana, id))?.period).toBe(period);
+    expect((await run(ana, getTransaction, id))?.period).toBe(period);
   });
 
   describe("rejects invalid input before reaching the database", () => {
@@ -151,7 +152,7 @@ describe("createTransaction", () => {
 
   describe("turns database refusals into pt-BR messages", () => {
     it("before the Opening balance", async () => {
-      expect(await createTransaction(ana, expense({ date: daysAgo(91) }))).toEqual({
+      expect(await run(ana, createTransaction, expense({ date: daysAgo(91) }))).toEqual({
         ok: false,
         field: "date",
         error: "Essa data é anterior ao saldo inicial, que já inclui essa movimentação.",
@@ -160,34 +161,25 @@ describe("createTransaction", () => {
 
     it("with no Opening balance", async () => {
       await resetLedger();
-      expect(await createTransaction(ana, expense())).toEqual({
+      expect(await run(ana, createTransaction, expense())).toEqual({
         ok: false,
         error: "Informe o saldo inicial antes de lançar transações.",
       });
     });
 
     it("in an archived Category", async () => {
-      const { data } = await ana
-        .from("categories")
-        .insert({
+      const [data] = await db
+        .insert(categories)
+        .values({
           name: `${TEST_PREFIX} Arquivada`,
           kind: "fixed",
-          archived_at: new Date().toISOString(),
+          archivedAt: new Date().toISOString(),
         })
-        .select("id")
-        .single();
-      expect(await createTransaction(ana, expense({ categoryId: data!.id }))).toEqual({
+        .returning({ id: categories.id });
+      expect(await run(ana, createTransaction, expense({ categoryId: data!.id }))).toEqual({
         ok: false,
         field: "categoryId",
         error: "Essa categoria está arquivada. Escolha outra.",
-      });
-    });
-
-    it("for anything else", async () => {
-      const stranger = await signedInClient("stranger");
-      expect(await createTransaction(stranger, expense())).toEqual({
-        ok: false,
-        error: "Algo deu errado. Tente novamente.",
       });
     });
   });
@@ -196,46 +188,46 @@ describe("createTransaction", () => {
 describe("the Spender and the Recorder", () => {
   it("saves an Expense's Spender without changing any total", async () => {
     const period = periodOf(daysAgo(1));
-    const before = await getTotals(ana, period);
+    const before = await run(ana, getTotals, period);
     const id = await created(expense({ spenderId: partnerIds.partnerB }));
-    const saved = (await getTransaction(ana, id))!;
+    const saved = (await run(ana, getTransaction, id))!;
     expect(spenderOf(saved)).toMatchObject({ id: partnerIds.partnerB, name: "Bruno" });
-    expect((await getTotals(ana, period)).expenses - before.expenses).toBe(4590);
+    expect((await run(ana, getTotals, period)).expenses - before.expenses).toBe(4590);
   });
 
   it("saves an Expense with no Spender as the couple's", async () => {
     const id = await created(expense({ spenderId: "" }));
-    expect(spenderOf((await getTransaction(ana, id))!)).toBe("couple");
+    expect(spenderOf((await run(ana, getTransaction, id))!)).toBe("couple");
   });
 
   it("gives an Expense the default Spender when none is sent", async () => {
     const id = await created(expense({ categoryId: categoryIds.Mercado }));
-    expect(spenderOf((await getTransaction(ana, id))!)).toMatchObject({ id: partnerIds.partnerA });
+    expect(spenderOf((await run(ana, getTransaction, id))!)).toMatchObject({ id: partnerIds.partnerA });
     const rent = await created(expense({ categoryId: categoryIds.Moradia }));
-    expect(spenderOf((await getTransaction(ana, rent))!)).toBe("couple");
+    expect(spenderOf((await run(ana, getTransaction, rent))!)).toBe("couple");
   });
 
   it("ignores a Spender on an Income", async () => {
     const id = await created(income({ spenderId: partnerIds.partnerA }));
-    expect(spenderOf((await getTransaction(ana, id))!)).toBeNull();
+    expect(spenderOf((await run(ana, getTransaction, id))!)).toBeNull();
   });
 
   it("changes the Spender on an update", async () => {
     const id = await created(expense({ spenderId: partnerIds.partnerA }));
-    await updateTransaction(bruno, id, expense({ spenderId: "" }));
-    expect(spenderOf((await getTransaction(ana, id))!)).toBe("couple");
+    await run(bruno, updateTransaction, id, expense({ spenderId: "" }));
+    expect(spenderOf((await run(ana, getTransaction, id))!)).toBe("couple");
   });
 
   it("reads who recorded it, whoever the Earner is", async () => {
-    const result = await createTransaction(ana, income({ earnerId: partnerIds.partnerB }));
+    const result = await run(ana, createTransaction, income({ earnerId: partnerIds.partnerB }));
     if (!result.ok) throw new Error(result.error);
-    const listed = (await listPeriod(bruno, result.period)).find((t) => t.id === result.id)!;
+    const listed = (await run(bruno, listPeriod, result.period)).find((t) => t.id === result.id)!;
     expect(listed.recorder).toMatchObject({ id: partnerIds.partnerA, name: "Ana" });
     expect(listed.earner).toMatchObject({ id: partnerIds.partnerB, name: "Bruno" });
   });
 
   it("lists both Partners with their avatar colours", async () => {
-    expect(await listPartners(ana)).toEqual([
+    expect(await run(ana, listPartners)).toEqual([
       { id: partnerIds.partnerA, name: "Ana", avatarColor: "teal" },
       { id: partnerIds.partnerB, name: "Bruno", avatarColor: "amber" },
     ]);
@@ -245,15 +237,15 @@ describe("the Spender and the Recorder", () => {
 describe("updateTransaction", () => {
   it("lets a Partner change the other Partner's Transaction", async () => {
     const id = await created(expense({ amount: "50,00" }), bruno);
-    const result = await updateTransaction(ana, id, expense({ amount: "55,00" }));
+    const result = await run(ana, updateTransaction, id, expense({ amount: "55,00" }));
     expect(result).toEqual({ ok: true, id, period: periodOf(daysAgo(1)) });
-    expect((await getTransaction(bruno, id))?.amount).toBe(5500);
+    expect((await run(bruno, getTransaction, id))?.amount).toBe(5500);
   });
 
   it("changes an Expense into an Income", async () => {
     const id = await created(expense());
-    await updateTransaction(ana, id, income());
-    expect(await getTransaction(ana, id)).toMatchObject({
+    await run(ana, updateTransaction, id, income());
+    expect(await run(ana, getTransaction, id)).toMatchObject({
       kind: "income",
       category: null,
       earner: { id: partnerIds.partnerA },
@@ -261,17 +253,19 @@ describe("updateTransaction", () => {
   });
 
   it("keeps an archived Category when only the amount changes", async () => {
-    const { data } = await ana
-      .from("categories")
-      .insert({ name: `${TEST_PREFIX} Educação`, kind: "fixed" })
-      .select("id")
-      .single();
+    const [data] = await db
+      .insert(categories)
+      .values({ name: `${TEST_PREFIX} Educação`, kind: "fixed" })
+      .returning({ id: categories.id });
     const id = await created(expense({ categoryId: data!.id }));
-    await ana.from("categories").update({ archived_at: new Date().toISOString() }).eq("id", data!.id);
+    await db
+      .update(categories)
+      .set({ archivedAt: new Date().toISOString() })
+      .where(eq(categories.id, data!.id));
 
-    const result = await updateTransaction(ana, id, expense({ categoryId: data!.id, amount: "99" }));
+    const result = await run(ana, updateTransaction, id, expense({ categoryId: data!.id, amount: "99" }));
     expect(result.ok).toBe(true);
-    expect((await getTransaction(ana, id))?.category).toMatchObject({
+    expect((await run(ana, getTransaction, id))?.category).toMatchObject({
       id: data!.id,
       archived: true,
     });
@@ -287,7 +281,7 @@ describe("updateTransaction", () => {
 
   it("fails politely when the Transaction is gone", async () => {
     const missing = "00000000-0000-4000-8000-000000000999";
-    expect(await updateTransaction(ana, missing, expense())).toEqual({
+    expect(await run(ana, updateTransaction, missing, expense())).toEqual({
       ok: false,
       error: "Essa transação não existe mais. Outra pessoa pode tê-la excluído.",
     });
@@ -297,15 +291,15 @@ describe("updateTransaction", () => {
 describe("deleteTransaction", () => {
   it("removes it from every list and total", async () => {
     const id = await created(expense());
-    expect(await deleteTransaction(ana, id)).toEqual({ ok: true });
-    expect(await getTransaction(ana, id)).toBeNull();
-    expect((await getTotals(ana, periodOf(daysAgo(1)))).expenses).toBe(0);
+    expect(await run(ana, deleteTransaction, id)).toEqual({ ok: true });
+    expect(await run(ana, getTransaction, id)).toBeNull();
+    expect((await run(ana, getTotals, periodOf(daysAgo(1)))).expenses).toBe(0);
   });
 
   it("fails politely when the Transaction is already gone", async () => {
     const id = await created(expense());
-    await deleteTransaction(ana, id);
-    expect(await deleteTransaction(ana, id)).toEqual({
+    await run(ana, deleteTransaction, id);
+    expect(await run(ana, deleteTransaction, id)).toEqual({
       ok: false,
       error: "Essa transação não existe mais. Outra pessoa pode tê-la excluído.",
     });
@@ -323,11 +317,11 @@ describe("listPeriod", () => {
     const newer = await created(income({ date }));
     const moved = await created(expense({ date, period: shiftPeriod(period, 1) }));
 
-    const ids = (await listPeriod(ana, period)).map((t) => t.id);
+    const ids = (await run(ana, listPeriod, period)).map((t) => t.id);
     expect(ids).toContain(older);
     expect(ids.indexOf(newer)).toBeLessThan(ids.indexOf(older));
     expect(ids).not.toContain(moved);
-    expect((await listPeriod(ana, shiftPeriod(period, 1))).map((t) => t.id)).toContain(moved);
+    expect((await run(ana, listPeriod, shiftPeriod(period, 1))).map((t) => t.id)).toContain(moved);
   });
 });
 
@@ -338,7 +332,7 @@ describe("getTotals", () => {
     await created(expense({ date, amount: "3.000,00" }));
     await created(expense({ date, amount: "500,00" }));
     await created(expense({ date, amount: "200,00", refund: true }));
-    expect(await getTotals(ana, periodOf(date))).toEqual({
+    expect(await run(ana, getTotals, periodOf(date))).toEqual({
       income: 1_000_000,
       expenses: 330_000,
       reserves: 0,
@@ -347,7 +341,7 @@ describe("getTotals", () => {
   });
 
   it("is all zeros for an empty Period", async () => {
-    expect(await getTotals(ana, "2020-01-01")).toEqual({ income: 0, expenses: 0, reserves: 0, leftover: 0 });
+    expect(await run(ana, getTotals, "2020-01-01")).toEqual({ income: 0, expenses: 0, reserves: 0, leftover: 0 });
   });
 });
 
@@ -356,11 +350,11 @@ describe("categoriesByUse", () => {
     await created(expense({ categoryId: categoryIds.Farmácia }));
     await created(expense({ categoryId: categoryIds.Lazer }));
     await created(expense({ categoryId: categoryIds.Lazer }));
-    await adminClient()
-      .from("categories")
-      .insert({ name: `${TEST_PREFIX} Velha`, kind: "fixed", archived_at: new Date().toISOString() });
+    await db
+      .insert(categories)
+      .values({ name: `${TEST_PREFIX} Velha`, kind: "fixed", archivedAt: new Date().toISOString() });
 
-    const names = (await categoriesByUse(ana)).map((c) => c.name);
+    const names = (await run(ana, categoriesByUse)).map((c) => c.name);
     expect(names.slice(0, 2)).toEqual(["Lazer", "Farmácia"]);
     expect(names.slice(2, 4)).toEqual(["Alimentação fora", "Assinaturas"]);
     expect(names).not.toContain(`${TEST_PREFIX} Velha`);

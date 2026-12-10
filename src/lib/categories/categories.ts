@@ -1,5 +1,9 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
+
+import { type DbError, dbError } from "@/db/errors";
+import type { PartnerDb } from "@/db/partner";
+import { categories } from "@/db/schema";
 
 import { messages } from "@/lib/messages";
 
@@ -27,26 +31,26 @@ export type CategoryResult =
   | { ok: true; category: Category }
   | { ok: false; error: string };
 
-type Row = {
-  id: string;
-  name: string;
-  kind: CategoryKind;
-  is_card_bill: boolean;
-  archived_at: string | null;
-  color: CategoryColor;
-  icon: CategoryIcon;
+const COLUMNS = {
+  id: categories.id,
+  name: categories.name,
+  kind: categories.kind,
+  isCardBill: categories.isCardBill,
+  archivedAt: categories.archivedAt,
+  color: categories.color,
+  icon: categories.icon,
 };
 
-const COLUMNS = "id, name, kind, is_card_bill, archived_at, color, icon";
+type Row = Omit<Category, "color" | "icon"> & { color: string; icon: string };
 
 const toCategory = (row: Row): Category => ({
   id: row.id,
   name: row.name,
   kind: row.kind,
-  isCardBill: row.is_card_bill,
-  archivedAt: row.archived_at,
-  color: row.color,
-  icon: row.icon,
+  isCardBill: row.isCardBill,
+  archivedAt: row.archivedAt,
+  color: row.color as CategoryColor,
+  icon: row.icon as CategoryIcon,
 });
 
 const input = z.object({
@@ -59,21 +63,14 @@ const input = z.object({
 export type CategoryInput = z.input<typeof input>;
 
 /** Active and archived Categories, each sorted by name. */
-export async function listCategories(db: SupabaseClient) {
-  const { data, error } = await db
-    .from("categories")
-    .select(COLUMNS)
-    .order("name")
-    .returns<Row[]>();
-  if (error) throw error;
-  const categories = data.map(toCategory);
+export async function listCategories(db: PartnerDb) {
+  const rows = await db.select(COLUMNS).from(categories).orderBy(categories.name);
+  const all = rows.map(toCategory);
   return {
-    active: categories.filter((c) => c.archivedAt === null),
-    archived: categories.filter((c) => c.archivedAt !== null),
+    active: all.filter((c) => c.archivedAt === null),
+    archived: all.filter((c) => c.archivedAt !== null),
   };
 }
-
-type DbError = { code?: string; message?: string };
 
 /** Turns a database refusal into the pt-BR message a Partner should see. */
 function failure(
@@ -92,61 +89,66 @@ function validate(values: CategoryInput) {
   return { ok: false as const, error: parsed.error.issues[0].message };
 }
 
+/**
+ * Runs one write in a savepoint and returns the row the database stored. A
+ * refusal rolls back only this write, so the request can still read after it.
+ */
+async function write(
+  db: PartnerDb,
+  query: (tx: PartnerDb) => Promise<Row[]>,
+  nameClash?: string,
+): Promise<CategoryResult> {
+  try {
+    const [row] = await db.transaction((tx) => query(tx as PartnerDb));
+    // No row matched: the Category no longer exists.
+    if (!row) return failure({ message: "category not found" }, nameClash);
+    return { ok: true, category: toCategory(row) };
+  } catch (error) {
+    return failure(dbError(error), nameClash);
+  }
+}
+
 export async function createCategory(
-  db: SupabaseClient,
+  db: PartnerDb,
   values: CategoryInput,
 ): Promise<CategoryResult> {
   const valid = validate(values);
   if (!valid.ok) return valid;
-  const { data, error } = await db
-    .from("categories")
-    .insert(valid.values)
-    .select(COLUMNS)
-    .single<Row>();
-  if (error) return failure(error);
-  return { ok: true, category: toCategory(data) };
+  return write(db, (tx) => tx.insert(categories).values(valid.values).returning(COLUMNS));
 }
 
 /** Renames a Category, or changes its Kind, colour or icon. */
 export async function updateCategory(
-  db: SupabaseClient,
+  db: PartnerDb,
   id: string,
   values: CategoryInput,
 ): Promise<CategoryResult> {
   const valid = validate(values);
   if (!valid.ok) return valid;
-  const { data, error } = await db
-    .from("categories")
-    .update(valid.values)
-    .eq("id", id)
-    .select(COLUMNS)
-    .single<Row>();
-  if (error) return failure(error);
-  return { ok: true, category: toCategory(data) };
+  return write(db, (tx) =>
+    tx.update(categories).set(valid.values).where(eq(categories.id, id)).returning(COLUMNS),
+  );
 }
 
-async function setArchived(
-  db: SupabaseClient,
+function setArchived(
+  db: PartnerDb,
   id: string,
   archivedAt: string | null,
   nameClash?: string,
 ): Promise<CategoryResult> {
-  const { data, error } = await db
-    .from("categories")
-    .update({ archived_at: archivedAt })
-    .eq("id", id)
-    .select(COLUMNS)
-    .single<Row>();
-  if (error) return failure(error, nameClash);
-  return { ok: true, category: toCategory(data) };
+  return write(
+    db,
+    (tx) => tx.update(categories).set({ archivedAt }).where(eq(categories.id, id)).returning(COLUMNS),
+    nameClash,
+  );
 }
 
 /** Hides a Category from new Expenses while keeping its history. */
-export function archiveCategory(db: SupabaseClient, id: string) {
+export function archiveCategory(db: PartnerDb, id: string) {
   return setArchived(db, id, new Date().toISOString());
 }
 
 /** Makes an archived Category active again, with its previous Kind. */
-export function restoreCategory(db: SupabaseClient, id: string) {
+export function restoreCategory(db: PartnerDb, id: string) {
   return setArchived(db, id, null, messages.categoryRestoreNameClash);
 }

@@ -1,11 +1,14 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
+import type { PartnerDb } from "@/db/partner";
+import * as schema from "@/db/schema";
 import { type CalendarDate, today } from "@/lib/dates/dates";
 
-import { anonymousClient, partnerIds, resetLedger, signedInClient } from "./clients";
+import { asPartner, attempt, db, partnerIds, resetLedger } from "./db";
 
-let partner: SupabaseClient;
+const { reserves, transactions, balanceAdjustments } = schema;
+
 let mercado: string;
 
 /** A date `n` days before today in São Paulo. */
@@ -16,32 +19,49 @@ function daysAgo(n: number): CalendarDate {
 
 const OPENING_DATE = daysAgo(90);
 
+/**
+ * Runs a write acting for Ana, as a request of hers would: the first row it
+ * returns, or the database's refusal.
+ */
+async function write<T>(fn: (tx: PartnerDb) => Promise<T[]>) {
+  const { data, error } = await attempt(() => asPartner("partnerA", fn));
+  return { data: data?.[0], error };
+}
+
 beforeAll(async () => {
-  partner = await signedInClient("partnerA");
-  const { data } = await partner.from("categories").select("id").eq("name", "Mercado").single();
-  mercado = data!.id;
+  const [row] = await db
+    .select({ id: schema.categories.id })
+    .from(schema.categories)
+    .where(eq(schema.categories.name, "Mercado"));
+  mercado = row.id;
 });
 beforeEach(resetLedger);
 afterAll(resetLedger);
 
 async function setOpeningBalance(date = OPENING_DATE) {
-  const { error } = await partner.from("opening_balance").insert({ amount: 100_000, date });
-  if (error) throw new Error(error.message);
+  await asPartner("partnerA", (tx) => tx.insert(schema.openingBalance).values({ amount: 100_000, date }));
 }
 
-function createReserve(fields: Record<string, unknown> = {}, client = partner) {
-  return client
-    .from("reserves")
-    .insert({ name: "Caixinha", color: "green", icon: "piggy-bank", ...fields })
-    .select("id, name, starting_balance")
-    .single();
+type ReserveRow = Partial<typeof reserves.$inferInsert>;
+
+function createReserve(fields: ReserveRow = {}) {
+  return write((tx) =>
+    tx
+      .insert(reserves)
+      .values({ name: "Caixinha", color: "green", icon: "piggy-bank", ...fields })
+      .returning(),
+  );
+}
+
+function updateReserve(id: string, values: ReserveRow) {
+  return write((tx) => tx.update(reserves).set(values).where(eq(reserves.id, id)).returning());
 }
 
 /** Creates a Reserve and returns its id, failing the test if it can't. */
-async function reserve(fields: Record<string, unknown> = {}) {
+async function reserve(fields: ReserveRow = {}) {
   const { data, error } = await createReserve(fields);
   if (error) throw new Error(error.message);
-  return data.id as string;
+  return data!.id;
 }
 
 describe("Reserve rules held by the database", () => {
@@ -56,11 +76,11 @@ describe("Reserve rules held by the database", () => {
     it("starts with a Starting balance of zero", async () => {
       const { data, error } = await createReserve();
       expect(error).toBeNull();
-      expect(data?.starting_balance).toBe(0);
+      expect(data?.startingBalance).toBe(0);
     });
 
     it("refuses a negative Starting balance", async () => {
-      const { error } = await createReserve({ starting_balance: -1 });
+      const { error } = await createReserve({ startingBalance: -1 });
       expect(error?.code).toBe("23514");
     });
 
@@ -82,44 +102,63 @@ describe("Reserve rules held by the database", () => {
 
     it("refuses creating a Reserve already archived", async () => {
       const { error } = await createReserve({
-        starting_balance: 50_000,
-        archived_at: new Date().toISOString(),
+        startingBalance: 50_000,
+        archivedAt: new Date().toISOString(),
       });
       expect(error?.message).toMatch(/reserve_archived/);
     });
 
     it("allows reusing the name of an archived Reserve", async () => {
       const id = await reserve();
-      await partner.from("reserves").update({ archived_at: new Date().toISOString() }).eq("id", id);
+      await updateReserve(id, { archivedAt: new Date().toISOString() });
       const { error } = await createReserve();
       expect(error).toBeNull();
     });
   });
 });
 
-const move = (kind: "contribution" | "withdrawal", reserveId: string | null, fields = {}) => ({
+type TransactionRow = Partial<typeof transactions.$inferInsert>;
+
+const move = (
+  kind: "contribution" | "withdrawal",
+  reserveId: string | null,
+  fields: TransactionRow = {},
+): TransactionRow => ({
   kind,
   amount: 50_000,
   date: daysAgo(1),
-  reserve_id: reserveId,
+  reserveId,
   ...fields,
 });
 
-function insertTransaction(row: Record<string, unknown>) {
-  return partner.from("transactions").insert(row).select("id, spender_id").single();
+function insertTransaction(row: TransactionRow) {
+  return write((tx) =>
+    tx
+      .insert(transactions)
+      .values({ period: sql`null`, createdBy: sql`null`, ...row } as typeof transactions.$inferInsert)
+      .returning(),
+  );
+}
+
+function updateTransaction(id: string, values: TransactionRow) {
+  return write((tx) => tx.update(transactions).set(values).where(eq(transactions.id, id)).returning());
+}
+
+function deleteTransaction(id: string) {
+  return write((tx) => tx.delete(transactions).where(eq(transactions.id, id)).returning());
 }
 
 describe("the Contribution and Withdrawal shape", () => {
   let caixinha: string;
   beforeEach(async () => {
     await setOpeningBalance();
-    caixinha = await reserve({ starting_balance: 100_000 });
+    caixinha = await reserve({ startingBalance: 100_000 });
   });
 
   it.each(["contribution", "withdrawal"] as const)("accepts a %s with a Reserve", async (kind) => {
     const { data, error } = await insertTransaction(move(kind, caixinha));
     expect(error).toBeNull();
-    expect(data?.spender_id).toBeNull();
+    expect(data?.spenderId).toBeNull();
   });
 
   it.each(["contribution", "withdrawal"] as const)("refuses a %s without a Reserve", async (kind) => {
@@ -128,11 +167,11 @@ describe("the Contribution and Withdrawal shape", () => {
   });
 
   it.each([
-    ["is zero", () => ({ amount: 0 })],
-    ["is negative", () => ({ amount: -100 })],
-    ["has a Category", () => ({ category_id: mercado })],
-    ["has an Earner", () => ({ earner_id: partnerIds.partnerA })],
-    ["has a Spender", () => ({ spender_id: partnerIds.partnerA })],
+    ["is zero", (): TransactionRow => ({ amount: 0 })],
+    ["is negative", (): TransactionRow => ({ amount: -100 })],
+    ["has a Category", (): TransactionRow => ({ categoryId: mercado })],
+    ["has an Earner", (): TransactionRow => ({ earnerId: partnerIds.partnerA })],
+    ["has a Spender", (): TransactionRow => ({ spenderId: partnerIds.partnerA })],
   ])("refuses a Contribution or Withdrawal that %s", async (_, fields) => {
     for (const kind of ["contribution", "withdrawal"] as const) {
       const { error } = await insertTransaction(move(kind, caixinha, fields()));
@@ -141,21 +180,21 @@ describe("the Contribution and Withdrawal shape", () => {
   });
 
   it.each([
-    ["an Income", () => ({ kind: "income", earner_id: partnerIds.partnerA })],
-    ["an Expense", () => ({ kind: "expense", category_id: mercado })],
+    ["an Income", (): TransactionRow => ({ kind: "income", earnerId: partnerIds.partnerA })],
+    ["an Expense", (): TransactionRow => ({ kind: "expense", categoryId: mercado })],
   ])("refuses a Reserve on %s", async (_, row) => {
     const { error } = await insertTransaction({
       amount: 1000,
       date: daysAgo(1),
-      reserve_id: caixinha,
+      reserveId: caixinha,
       ...row(),
     });
     expect(error?.code).toBe("23514");
   });
 });
 
-async function archiveReserve(id: string) {
-  return partner.from("reserves").update({ archived_at: new Date().toISOString() }).eq("id", id);
+function archiveReserve(id: string) {
+  return updateReserve(id, { archivedAt: new Date().toISOString() });
 }
 
 describe("archived Reserves", () => {
@@ -183,7 +222,7 @@ describe("archived Reserves", () => {
   });
 
   it("refuses archiving a Reserve whose Starting balance is not zero", async () => {
-    const investimentos = await reserve({ name: "Investimentos", starting_balance: 1 });
+    const investimentos = await reserve({ name: "Investimentos", startingBalance: 1 });
     const { error } = await archiveReserve(investimentos);
     expect(error?.message).toMatch(/reserve_not_empty/);
   });
@@ -202,127 +241,119 @@ describe("archived Reserves", () => {
     it("refuses moving a Contribution into it", async () => {
       const caixinha = await reserve();
       const { data } = await insertTransaction(move("contribution", caixinha));
-      const { error } = await partner
-        .from("transactions")
-        .update({ reserve_id: viagem })
-        .eq("id", data!.id);
+      const { error } = await updateTransaction(data!.id, { reserveId: viagem });
       expect(error?.message).toMatch(/reserve_archived/);
     });
 
     it("refuses changing the amount of its Contribution", async () => {
-      const { error } = await partner
-        .from("transactions")
-        .update({ amount: 30_001 })
-        .eq("id", contribution);
+      const { error } = await updateTransaction(contribution, { amount: 30_001 });
       expect(error?.message).toMatch(/reserve_archived/);
     });
 
     it("lets a Partner change only the description of its Contribution", async () => {
-      const { data, error } = await partner
-        .from("transactions")
-        .update({ description: "Passagens" })
-        .eq("id", contribution)
-        .select("reserve_id")
-        .single();
+      const { data, error } = await updateTransaction(contribution, { description: "Passagens" });
       expect(error).toBeNull();
-      expect(data?.reserve_id).toBe(viagem);
+      expect(data?.reserveId).toBe(viagem);
     });
 
     // Each of these would leave money in the archived Reserve, or take it out.
     it.each([
-      ["deleting its Withdrawal", () => partner.from("transactions").delete().eq("id", withdrawal)],
-      ["deleting its Contribution", () => partner.from("transactions").delete().eq("id", contribution)],
+      ["deleting its Withdrawal", () => deleteTransaction(withdrawal)],
+      ["deleting its Contribution", () => deleteTransaction(contribution)],
       [
         "turning its Withdrawal into an Expense",
-        () =>
-          partner
-            .from("transactions")
-            .update({ kind: "expense", reserve_id: null, category_id: mercado })
-            .eq("id", withdrawal),
+        () => updateTransaction(withdrawal, { kind: "expense", reserveId: null, categoryId: mercado }),
       ],
       [
         "moving its Withdrawal to another Reserve",
         async () => {
-          const caixinha = await reserve({ starting_balance: 100_000 });
-          return partner.from("transactions").update({ reserve_id: caixinha }).eq("id", withdrawal);
+          const caixinha = await reserve({ startingBalance: 100_000 });
+          return updateTransaction(withdrawal, { reserveId: caixinha });
         },
       ],
-    ])("refuses %s", async (_, write) => {
-      const { error } = await write();
+    ])("refuses %s", async (_, change) => {
+      const { error } = await change();
       expect(error?.message).toMatch(/reserve_archived/);
       expect(await balanceOf(viagem)).toBe(0);
     });
 
     it("refuses changing its Starting balance", async () => {
-      const { error } = await partner
-        .from("reserves")
-        .update({ starting_balance: 50_000 })
-        .eq("id", viagem);
+      const { error } = await updateReserve(viagem, { startingBalance: 50_000 });
       expect(error?.message).toMatch(/reserve_archived/);
       expect(await balanceOf(viagem)).toBe(0);
     });
 
     it("lets a Partner rename it", async () => {
-      const { error } = await partner.from("reserves").update({ name: "Viagem 2026" }).eq("id", viagem);
+      const { error } = await updateReserve(viagem, { name: "Viagem 2026" });
       expect(error).toBeNull();
     });
 
     it("lets a Partner change only the date of its Withdrawal", async () => {
-      const { error } = await partner
-        .from("transactions")
-        .update({ date: daysAgo(2) })
-        .eq("id", withdrawal);
+      const { error } = await updateTransaction(withdrawal, { date: daysAgo(2) });
       expect(error).toBeNull();
     });
 
     it("can be restored", async () => {
-      const { error } = await partner.from("reserves").update({ archived_at: null }).eq("id", viagem);
+      const { error } = await updateReserve(viagem, { archivedAt: null });
       expect(error).toBeNull();
     });
   });
 });
 
-function insertAdjustment(reserveId: string, fields: Record<string, unknown> = {}) {
-  return partner
-    .from("balance_adjustments")
-    .insert({ reserve_id: reserveId, amount: 3_217, date: daysAgo(1), ...fields })
-    .select("id, created_by")
-    .single();
+type AdjustmentRow = Partial<typeof balanceAdjustments.$inferInsert>;
+
+function insertAdjustment(reserveId: string, fields: AdjustmentRow = {}) {
+  return write((tx) =>
+    tx
+      .insert(balanceAdjustments)
+      .values({ reserveId, amount: 3_217, date: daysAgo(1), createdBy: sql`null`, ...fields })
+      .returning(),
+  );
+}
+
+function updateAdjustment(id: string, values: AdjustmentRow) {
+  return write((tx) =>
+    tx.update(balanceAdjustments).set(values).where(eq(balanceAdjustments.id, id)).returning(),
+  );
+}
+
+function deleteAdjustment(id: string) {
+  return write((tx) =>
+    tx.delete(balanceAdjustments).where(eq(balanceAdjustments.id, id)).returning(),
+  );
 }
 
 async function balanceOf(id: string) {
-  const { data, error } = await partner
-    .from("reserve_balances")
-    .select("balance")
-    .eq("reserve_id", id)
-    .single();
-  if (error) throw new Error(error.message);
-  return data.balance as number;
+  const [row] = await db
+    .select()
+    .from(schema.reserveBalances)
+    .where(eq(schema.reserveBalances.reserveId, id));
+  return row.balance;
 }
 
 describe("recording a Balance adjustment from the real balance", () => {
   let investimentos: string;
   beforeEach(async () => {
     await setOpeningBalance();
-    investimentos = await reserve({ name: "Investimentos", starting_balance: 1_040_000 });
+    investimentos = await reserve({ name: "Investimentos", startingBalance: 1_040_000 });
   });
 
-  const record = (realBalance: number, reserveId = investimentos) =>
-    partner.rpc("record_balance_adjustment", {
-      reserve_id: reserveId,
-      real_balance: realBalance,
-      on_date: daysAgo(1),
+  const record = (realBalance: number, onDate = daysAgo(1)) =>
+    write(async (tx) => {
+      const { rows } = (await tx.execute(
+        sql`select public.record_balance_adjustment(${investimentos}::uuid, ${realBalance}::bigint, ${onDate}::date) as id`,
+      )) as unknown as { rows: { id: string }[] };
+      return rows;
     });
 
   it("stores the difference from the balance at the moment it is saved", async () => {
     await insertTransaction(move("withdrawal", investimentos, { amount: 20_000 }));
     const { data, error } = await record(1_043_217);
     expect(error).toBeNull();
-    const { data: stored } = await partner
-      .from("balance_adjustments")
-      .select("amount")
-      .eq("id", data)
-      .single();
+    const [stored] = await db
+      .select({ amount: balanceAdjustments.amount })
+      .from(balanceAdjustments)
+      .where(eq(balanceAdjustments.id, data!.id));
     expect(stored?.amount).toBe(1_043_217 - 1_020_000);
     expect(await balanceOf(investimentos)).toBe(1_043_217);
   });
@@ -330,28 +361,13 @@ describe("recording a Balance adjustment from the real balance", () => {
   it("saves nothing when the real balance is the current one", async () => {
     const { error } = await record(1_040_000);
     expect(error?.message).toMatch(/adjustment_unchanged/);
-    const { data } = await partner.from("balance_adjustments").select("id");
+    const data = await db.select({ id: balanceAdjustments.id }).from(balanceAdjustments);
     expect(data).toEqual([]);
   });
 
   it("follows the adjustment date rules", async () => {
-    const { error } = await partner.rpc("record_balance_adjustment", {
-      reserve_id: investimentos,
-      real_balance: 1,
-      on_date: daysAgo(-1),
-    });
+    const { error } = await record(1, daysAgo(-1));
     expect(error?.message).toMatch(/transaction_future_date/);
-  });
-
-  it("refuses a Reserve the caller can't see", async () => {
-    const stranger = await signedInClient("stranger");
-    const { error } = await stranger.rpc("record_balance_adjustment", {
-      reserve_id: investimentos,
-      real_balance: 1,
-      on_date: daysAgo(1),
-    });
-    expect(error).not.toBeNull();
-    expect(await balanceOf(investimentos)).toBe(1_040_000);
   });
 });
 
@@ -359,13 +375,13 @@ describe("Balance adjustments", () => {
   let investimentos: string;
   beforeEach(async () => {
     await setOpeningBalance();
-    investimentos = await reserve({ name: "Investimentos", starting_balance: 1_040_000 });
+    investimentos = await reserve({ name: "Investimentos", startingBalance: 1_040_000 });
   });
 
   it("changes the Reserve's balance and records who made it", async () => {
     const { data, error } = await insertAdjustment(investimentos);
     expect(error).toBeNull();
-    expect(data?.created_by).toBe(partnerIds.partnerA);
+    expect(data?.createdBy).toBe(partnerIds.partnerA);
     expect(await balanceOf(investimentos)).toBe(1_043_217);
   });
 
@@ -399,19 +415,22 @@ describe("Balance adjustments", () => {
 
   it("can be edited and deleted", async () => {
     const { data } = await insertAdjustment(investimentos);
-    await partner.from("balance_adjustments").update({ amount: 2_317 }).eq("id", data!.id);
+    await updateAdjustment(data!.id, { amount: 2_317 });
     expect(await balanceOf(investimentos)).toBe(1_042_317);
-    const { error } = await partner.from("balance_adjustments").delete().eq("id", data!.id);
+    const { error } = await deleteAdjustment(data!.id);
     expect(error).toBeNull();
     expect(await balanceOf(investimentos)).toBe(1_040_000);
   });
 
   it("keeps the Opening balance from moving past the earliest adjustment", async () => {
     await insertAdjustment(investimentos, { date: daysAgo(30) });
-    const { error } = await partner
-      .from("opening_balance")
-      .update({ date: daysAgo(29) })
-      .eq("id", true);
+    const { error } = await write((tx) =>
+      tx
+        .update(schema.openingBalance)
+        .set({ date: daysAgo(29) })
+        .where(eq(schema.openingBalance.id, true))
+        .returning(),
+    );
     expect(error?.message).toMatch(/opening_balance_after_adjustments/);
   });
 
@@ -423,12 +442,9 @@ describe("Balance adjustments", () => {
 
     const inserted = await insertAdjustment(viagem);
     expect(inserted.error?.message).toMatch(/reserve_archived/);
-    const updated = await partner
-      .from("balance_adjustments")
-      .update({ date: daysAgo(2) })
-      .eq("id", data!.id);
+    const updated = await updateAdjustment(data!.id, { date: daysAgo(2) });
     expect(updated.error?.message).toMatch(/reserve_archived/);
-    const deleted = await partner.from("balance_adjustments").delete().eq("id", data!.id);
+    const deleted = await deleteAdjustment(data!.id);
     expect(deleted.error?.message).toMatch(/reserve_archived/);
   });
 });
@@ -461,10 +477,7 @@ describe("a Reserve's balance never goes below zero", () => {
   it("refuses raising a Withdrawal past what it holds", async () => {
     await holding(30_000);
     const { data } = await insertTransaction(move("withdrawal", caixinha, { amount: 10_000 }));
-    const { error } = await partner
-      .from("transactions")
-      .update({ amount: 30_001 })
-      .eq("id", data!.id);
+    const { error } = await updateTransaction(data!.id, { amount: 30_001 });
     expect(error?.message).toMatch(/reserve_negative_balance/);
   });
 
@@ -477,18 +490,18 @@ describe("a Reserve's balance never goes below zero", () => {
     });
 
     it("refuses deleting the Contribution", async () => {
-      const { error } = await partner.from("transactions").delete().eq("id", contribution);
+      const { error } = await deleteTransaction(contribution);
       expect(error?.message).toMatch(/reserve_negative_balance/);
-      const { data } = await partner.from("transactions").select("amount").eq("id", contribution);
+      const data = await db
+        .select({ amount: transactions.amount })
+        .from(transactions)
+        .where(eq(transactions.id, contribution));
       expect(data).toEqual([{ amount: 50_000 }]);
     });
 
     it("refuses moving the Contribution to another Reserve", async () => {
       const viagem = await reserve({ name: "Viagem" });
-      const { error } = await partner
-        .from("transactions")
-        .update({ reserve_id: viagem })
-        .eq("id", contribution);
+      const { error } = await updateTransaction(contribution, { reserveId: viagem });
       expect(error?.message).toMatch(/reserve_negative_balance/);
     });
   });
@@ -510,58 +523,14 @@ describe("a Reserve's balance never goes below zero", () => {
   it("refuses deleting an upward adjustment that was withdrawn", async () => {
     const { data } = await insertAdjustment(caixinha, { amount: 10_000 });
     await insertTransaction(move("withdrawal", caixinha, { amount: 10_000 }));
-    const { error } = await partner.from("balance_adjustments").delete().eq("id", data!.id);
+    const { error } = await deleteAdjustment(data!.id);
     expect(error?.message).toMatch(/reserve_negative_balance/);
   });
 
   it("refuses lowering the Starting balance past what was withdrawn", async () => {
-    await partner.from("reserves").update({ starting_balance: 10_000 }).eq("id", caixinha);
+    await updateReserve(caixinha, { startingBalance: 10_000 });
     await insertTransaction(move("withdrawal", caixinha, { amount: 6_000 }));
-    const { error } = await partner
-      .from("reserves")
-      .update({ starting_balance: 5_999 })
-      .eq("id", caixinha);
+    const { error } = await updateReserve(caixinha, { startingBalance: 5_999 });
     expect(error?.message).toMatch(/reserve_negative_balance/);
-  });
-});
-
-describe("Reserves are protected at the source", () => {
-  let caixinha: string;
-  beforeEach(async () => {
-    await setOpeningBalance();
-    caixinha = await reserve();
-    await insertAdjustment(caixinha);
-  });
-
-  const outsider = (who: "anonymous" | "stranger") =>
-    who === "anonymous" ? Promise.resolve(anonymousClient()) : signedInClient(who);
-
-  it.each(["anonymous", "stranger"] as const)("shows %s nothing", async (who) => {
-    const client = await outsider(who);
-    for (const table of ["reserves", "balance_adjustments", "reserve_balances"]) {
-      const { data } = await client.from(table).select("*");
-      expect(data ?? [], table).toEqual([]);
-    }
-  });
-
-  it.each(["anonymous", "stranger"] as const)("refuses %s any write", async (who) => {
-    const client = await outsider(who);
-    const created = await createReserve({ name: "Intrusa" }, client);
-    expect(created.error?.code).toBe("42501");
-    const adjusted = await client
-      .from("balance_adjustments")
-      .insert({ reserve_id: caixinha, amount: 1, date: daysAgo(1) });
-    expect(adjusted.error?.code).toBe("42501");
-
-    await client.from("reserves").update({ name: "Roubada" }).eq("id", caixinha);
-    await client.from("balance_adjustments").delete().eq("reserve_id", caixinha);
-    const { data } = await partner.from("reserves").select("name").eq("id", caixinha).single();
-    expect(data?.name).toBe("Caixinha");
-    expect(await balanceOf(caixinha)).toBe(3_217);
-  });
-
-  it("refuses to delete a Reserve, even for a Partner", async () => {
-    const { error } = await partner.from("reserves").delete().eq("id", caixinha);
-    expect(error?.code).toBe("42501");
   });
 });

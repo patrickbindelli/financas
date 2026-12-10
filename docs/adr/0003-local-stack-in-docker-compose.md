@@ -1,3 +1,7 @@
+---
+status: superseded by ADR-0005
+---
+
 # The app and tests run in Docker Compose; Supabase stays on the CLI
 
 Locally, the Supabase CLI (`pnpm supabase start`) runs Supabase, and `compose.yaml` runs only the app (`next dev`) and a test runner. Both compose services use the host network. That way `http://127.0.0.1:54321` reaches the CLI's stack from the server, the host's browser and Playwright's browser alike, and the auth cookie, which `@supabase/ssr` names after the Supabase URL's host, keeps one name everywhere. The compose environment (`.env.compose`) holds the CLI's fixed local keys, so nobody copies values from `supabase status` by hand.
