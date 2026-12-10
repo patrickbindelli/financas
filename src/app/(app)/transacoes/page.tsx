@@ -18,7 +18,7 @@ import {
 } from "@/lib/transactions/transactions";
 
 import { OpeningBalanceSetup } from "../_opening-balance/opening-balance-setup";
-import { loadFormOptions, loadPlanPreset } from "../_transactions/options";
+import { loadBudgetPreset, loadFormOptions, loadPlanPreset } from "../_transactions/options";
 import { PeriodBrowser } from "./period-browser";
 
 export default function TransactionsPage({ searchParams }: PageProps<"/transacoes">) {
@@ -37,7 +37,7 @@ async function PeriodView({
 }: {
   searchParams: PageProps<"/transacoes">["searchParams"];
 }) {
-  const { periodo, plano } = await searchParams;
+  const { periodo, plano, orcamento } = await searchParams;
   return withPartner(async (db, partner) => {
     const opening = await getOpeningBalance(db);
     if (!opening) return <OpeningBalanceSetup today={today()} />;
@@ -48,7 +48,7 @@ async function PeriodView({
     const asked = parsePeriod(periodo) ?? currentPeriod();
     const period = asked < first ? first : asked > last ? last : asked;
 
-    const [transactions, totals, spending, categories, partners, options, planPreset] = await Promise.all([
+    const [transactions, totals, spending, categories, partners, options, planned, budgeted] = await Promise.all([
       listPeriod(db, period),
       getTotals(db, period),
       getSpendingByCategory(db, period),
@@ -56,6 +56,7 @@ async function PeriodView({
       listPartners(db),
       loadFormOptions(db, partner),
       loadPlanPreset(db, plano),
+      loadBudgetPreset(db, orcamento),
     ]);
     // Every Transaction comes after the Opening balance, so options exist when it does.
     if (!options) return <OpeningBalanceSetup today={today()} />;
@@ -74,7 +75,7 @@ async function PeriodView({
         }))}
         partners={partners}
         options={options}
-        planPreset={planPreset}
+        planPreset={planned ?? budgeted}
       />
     );
   });

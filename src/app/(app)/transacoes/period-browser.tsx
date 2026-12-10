@@ -54,7 +54,10 @@ export function PeriodBrowser({
   categories: { id: string; name: string }[];
   partners: Partner[];
   options: FormOptions;
-  /** A Planned item's "Registrar" (`?novo=1&plano=<id>`), loaded on the server. */
+  /**
+   * A Planned item's "Registrar" (`?novo=1&plano=<id>`) or a Budget's "Lançar"
+   * (`?novo=1&orcamento=<id>`), loaded on the server.
+   */
   planPreset?: DraftPreset;
 }) {
   const id = useId();
@@ -64,7 +67,8 @@ export function PeriodBrowser({
   // "Adicionar" in the sidebar opens this page with `?novo=1`: focus the entry
   // row, then drop the parameter so a reload doesn't do it again. A Reserve
   // card's shortcut adds `reserva` and `tipo`, and a Planned item's
-  // "Registrar" adds `plano`, which preset the entry row.
+  // "Registrar" adds `plano` and a Budget's "Lançar" `orcamento`, which preset
+  // the entry row.
   const focusEntry = params.get("novo") === "1";
   const preset = focusEntry
     ? (planPreset ?? presetFrom(params.get("reserva"), params.get("tipo")))
@@ -77,6 +81,7 @@ export function PeriodBrowser({
     updated.delete("reserva");
     updated.delete("tipo");
     updated.delete("plano");
+    updated.delete("orcamento");
     const query = updated.toString();
     window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
   }, [focusEntry]);
@@ -100,6 +105,7 @@ export function PeriodBrowser({
     updated.delete("reserva");
     updated.delete("tipo");
     updated.delete("plano");
+    updated.delete("orcamento");
     updated.set("periodo", periodParam(target));
     return `/transacoes?${updated}`;
   };

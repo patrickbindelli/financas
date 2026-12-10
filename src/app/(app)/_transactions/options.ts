@@ -4,7 +4,7 @@ import type { PartnerDb } from "@/db/partner";
 import type { ActingPartner } from "@/db/with-partner";
 import { currentPeriod, today } from "@/lib/dates/dates";
 import { getOpeningBalance } from "@/lib/opening-balance/opening-balance";
-import { getPlannedItem, isEditable } from "@/lib/plan/plan";
+import { getBudget, getPlannedItem, isEditable } from "@/lib/plan/plan";
 import { listReserves } from "@/lib/reserves/reserves";
 import {
   categoriesByUse,
@@ -12,7 +12,13 @@ import {
   listPartners,
 } from "@/lib/transactions/transactions";
 
-import { type DraftPreset, planPreset, plannedItemFrom } from "./preset";
+import {
+  budgetFrom,
+  budgetPreset,
+  type DraftPreset,
+  planPreset,
+  plannedItemFrom,
+} from "./preset";
 import type { FormOptions } from "./use-transaction-draft";
 
 /**
@@ -62,4 +68,22 @@ export async function loadPlanPreset(
   const item = await getPlannedItem(db, id);
   if (!item || item.link || !isEditable(item.period, currentPeriod())) return undefined;
   return planPreset(item);
+}
+
+/**
+ * The preset for `?orcamento=<id>`: an Expense in the Budget's Category and
+ * Period, while the Budget exists in an editable Plan and its Category is
+ * active. Anything else presets nothing, which opens a blank Expense.
+ */
+export async function loadBudgetPreset(
+  db: PartnerDb,
+  orcamento: string | string[] | null | undefined,
+): Promise<DraftPreset | undefined> {
+  const id = budgetFrom(orcamento);
+  if (!id) return undefined;
+  const budget = await getBudget(db, id);
+  if (!budget || budget.category.archived || !isEditable(budget.period, currentPeriod())) {
+    return undefined;
+  }
+  return budgetPreset(budget);
 }

@@ -64,6 +64,14 @@ function plannedFrom(preset?: DraftPreset) {
   return { id: preset.plannedItemId, kind: preset.kind, period: preset.period };
 }
 
+/**
+ * The Period a Budget's "Lançar" files the Expense in. It holds through date
+ * changes, as a Planned item's does, so the Expense spends that Budget.
+ */
+function budgetPeriodFrom(preset?: DraftPreset) {
+  return preset && !preset.plannedItemId && preset.categoryId ? preset.period : undefined;
+}
+
 function initialValues(
   options: FormOptions,
   transaction?: Transaction,
@@ -121,19 +129,26 @@ export function useTransactionDraft(
   // saved. It goes with the Transaction only while the draft still has the
   // item's kind and Period, which is all the link needs.
   const [planned, setPlanned] = useState(() => (transaction ? undefined : plannedFrom(preset)));
+  const [budgetPeriod, setBudgetPeriod] = useState(() =>
+    transaction ? undefined : budgetPeriodFrom(preset),
+  );
   const [failure, setFailure] = useState<DraftFailure | null>(null);
 
-  // A Reserve card's shortcut or a Planned item's "Registrar" can arrive while
-  // the form is already open (the desktop entry row): switch to it. A Reserve
-  // card's keeps whatever else was typed; a Planned item's fills in the item.
-  const presetKey = preset && `${preset.kind}:${preset.reserveId}:${preset.plannedItemId}`;
+  // A Reserve card's shortcut, a Planned item's "Registrar" or a Budget's
+  // "Lançar" can arrive while the form is already open (the desktop entry
+  // row): switch to it. A Reserve card's keeps whatever else was typed; a
+  // Planned item's or a Budget's starts a new draft from it.
+  const presetKey =
+    preset &&
+    `${preset.kind}:${preset.reserveId}:${preset.plannedItemId}:${preset.categoryId}:${preset.period}`;
   const [appliedPreset, setAppliedPreset] = useState(presetKey);
   if (presetKey !== appliedPreset) {
     setAppliedPreset(presetKey);
     if (preset && !transaction) {
       const fresh = initialValues(options, undefined, options.today, preset);
       setPlanned(plannedFrom(preset));
-      if (preset.plannedItemId) {
+      setBudgetPeriod(budgetPeriodFrom(preset));
+      if (preset.plannedItemId || preset.categoryId) {
         // A new draft: the last one's error no longer applies.
         setValues(fresh);
         setFailure(null);
@@ -146,14 +161,13 @@ export function useTransactionDraft(
 
   /**
    * The Period a date files a new Transaction in: the date's own, or the
-   * Planned item's while it's recording one and that Period is next to the
-   * date's, so the link still holds.
+   * Planned item's (or Budget's) while it's recording one and that Period is
+   * next to the date's, so the link still holds and the Budget is spent.
    */
   const periodFor = (date: CalendarDate) => {
     const own = periodOf(date);
-    return planned && [-1, 0, 1].some((by) => shiftPeriod(own, by) === planned.period)
-      ? planned.period
-      : own;
+    const held = planned?.period ?? budgetPeriod;
+    return held && [-1, 0, 1].some((by) => shiftPeriod(own, by) === held) ? held : own;
   };
 
   // Today, kept current: the installed app can stay open past midnight. When
@@ -230,6 +244,7 @@ export function useTransactionDraft(
   const resetForNext = () => {
     const now = syncDay();
     setPlanned(undefined);
+    setBudgetPeriod(undefined);
     setValues((v) => {
       const date = isDate(v.date) ? v.date : now;
       return { ...initialValues(options, undefined, now), kind: v.kind, date, period: periodOf(date) };

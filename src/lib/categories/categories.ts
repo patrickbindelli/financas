@@ -78,6 +78,8 @@ function failure(
   nameClash: string = messages.categoryNameInUse,
 ): { ok: false; error: string } {
   if (error.code === "23505") return { ok: false, error: nameClash };
+  // A Budget in the Current or next Period keeps its Category Variable and active.
+  if (error.message === "category_budgeted") return { ok: false, error: messages.categoryBudgeted };
   if (error.code === "23514") return { ok: false, error: messages.categoryProtected };
   console.error("Category change refused by the database", error);
   return { ok: false, error: messages.unexpected };

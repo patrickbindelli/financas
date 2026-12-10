@@ -24,6 +24,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { type CalendarDate, formatPeriod, type Period, today } from "@/lib/dates/dates";
 import { messages } from "@/lib/messages";
 import type {
+  BudgetEntry,
   PlanEntry,
   PlannedItemField,
   PlannedItemInput,
@@ -32,7 +33,12 @@ import type {
 import type { Partner } from "@/lib/transactions/transactions";
 import { cn } from "@/lib/utils";
 
-import { createPlannedItemAction, updatePlannedItemAction } from "./actions";
+import {
+  createBudgetAction,
+  createPlannedItemAction,
+  updateBudgetAction,
+  updatePlannedItemAction,
+} from "./actions";
 
 /** What the Plan's forms offer. */
 export type PlanOptions = {
@@ -40,15 +46,24 @@ export type PlanOptions = {
   categories: PickerItem[];
   /** Active Reserves. */
   reserves: PickerItem[];
+  /**
+   * The Categories a new Budget in this Period can have: active, Variable,
+   * not the Card bill's, and not budgeted yet.
+   */
+  budgetCategories: PickerItem[];
   partners: Partner[];
   today: CalendarDate;
 };
 
 type Failure = { error: string; field?: PlannedItemField };
 
-const KINDS: readonly (readonly [PlannedItemKind, string])[] = [
+/** What the form adds: a Planned item of some kind, or a Budget. */
+type FormKind = PlannedItemKind | "budget";
+
+const KINDS: readonly (readonly [FormKind, string])[] = [
   ["income", "Receita"],
   ["bill", "Conta"],
+  ["budget", "Orçamento"],
   ["contribution", "Reserva"],
 ];
 
@@ -123,33 +138,69 @@ export function ItemDialog({
   );
 }
 
+/** "Editar", opened from a Budget's menu. */
+export function BudgetDialog({
+  period,
+  options,
+  budget,
+  open,
+  onOpenChange,
+}: {
+  period: Period;
+  options: PlanOptions;
+  budget: BudgetEntry;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Editar orçamento</DialogTitle>
+        </DialogHeader>
+        {open && (
+          <ItemForm
+            period={period}
+            options={options}
+            budget={budget}
+            onSaved={() => onOpenChange(false)}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /**
- * A Planned item's fields, for adding (inline, on the page) or editing (in
+ * A Planned item's or a Budget's fields, for adding (inline, on the page) or editing (in
  * the dialog). The same validation and messages either way.
  */
 function ItemForm({
   period,
   options,
   item,
+  budget,
   inline = false,
   onSaved,
 }: {
   period: Period;
   options: PlanOptions;
   item?: PlanEntry;
+  budget?: BudgetEntry;
   /** One row on desktop, ready for the next item after saving. */
   inline?: boolean;
   onSaved?: () => void;
 }) {
   const id = useId();
   const firstField = useRef<HTMLInputElement>(null);
-  const [kind, setKind] = useState<PlannedItemKind>(item?.kind ?? "bill");
+  const editing = item ?? budget;
+  const [kind, setKind] = useState<FormKind>(budget ? "budget" : (item?.kind ?? "bill"));
   const [name, setName] = useState(item?.name ?? "");
-  const [amount, setAmount] = useState<AmountValue>(item ? item.amount : null);
+  const [amount, setAmount] = useState<AmountValue>(editing ? editing.amount : null);
   // Worked out on the client: the page may have been open since another day.
   const [date, setDate] = useState(() => item?.date ?? today());
   const [earnerId, setEarnerId] = useState(item?.earnerId ?? "");
-  const [categoryId, setCategoryId] = useState(item?.categoryId ?? "");
+  const [categoryId, setCategoryId] = useState(item?.categoryId ?? budget?.categoryId ?? "");
   const [reserveId, setReserveId] = useState(item?.reserveId ?? "");
   const [failure, setFailure] = useState<Failure | null>(null);
   const [pending, startTransition] = useTransition();
@@ -158,7 +209,7 @@ function ItemForm({
   // moves with it when the page comes back into view.
   const day = useRef(date);
   useEffect(() => {
-    if (item) return;
+    if (editing) return;
     const sync = () => {
       const now = today();
       const was = day.current;
@@ -173,17 +224,33 @@ function ItemForm({
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", sync);
     };
-  }, [item]);
+  }, [editing]);
 
   // The active Categories and Reserves, plus an archived one the item already has.
   const categories = [...options.categories];
   if (item?.category && !categories.some((c) => c.id === item.category!.id)) {
     categories.push(item.category);
   }
+  // A Budget being edited keeps its own Category on offer.
+  const budgetCategories = [...options.budgetCategories];
+  if (budget && !budgetCategories.some((c) => c.id === budget.category.id)) {
+    budgetCategories.push(budget.category);
+  }
   const reserves = [...options.reserves];
   if (item?.reserve && !reserves.some((r) => r.id === item.reserve!.id)) {
     reserves.push(item.reserve);
   }
+
+  /**
+   * Switches the kind. A Category picked for a bill goes when it isn't one a
+   * Budget can have, so nothing hidden is sent.
+   */
+  const changeKind = (next: FormKind) => {
+    setKind(next);
+    if (next === "budget" && !budgetCategories.some((c) => c.id === categoryId)) {
+      setCategoryId("");
+    }
+  };
 
   /** Ready for the next item: the kind and the date stay. */
   const resetForNext = () => {
@@ -198,6 +265,28 @@ function ItemForm({
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
+    if (kind === "budget") {
+      const values = { categoryId, amount: amountText(amount) };
+      startTransition(async () => {
+        try {
+          const result = budget
+            ? await updateBudgetAction(budget.id, values)
+            : await createBudgetAction(period, values);
+          if (!result.ok) {
+            setFailure(result);
+            return;
+          }
+          if (!budget) {
+            toast.success("Orçamento adicionado");
+            resetForNext();
+          }
+          onSaved?.();
+        } catch {
+          setFailure({ error: messages.offline });
+        }
+      });
+      return;
+    }
     const values: PlannedItemInput = {
       kind,
       name,
@@ -243,8 +332,8 @@ function ItemForm({
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       {/* An item keeps its kind: edits change everything else. */}
       <fieldset
-        className={cn("grid grid-cols-3 rounded-lg bg-muted p-1", inline && "md:w-80")}
-        disabled={Boolean(item)}
+        className={cn("grid grid-cols-4 rounded-lg bg-muted p-1", inline && "md:w-[26rem]")}
+        disabled={Boolean(editing)}
       >
         <legend className="sr-only">Tipo</legend>
         {KINDS.map(([option, label]) => (
@@ -260,7 +349,7 @@ function ItemForm({
               name={`${id}-kind`}
               value={option}
               checked={kind === option}
-              onChange={() => setKind(option)}
+              onChange={() => changeKind(option)}
               className="absolute inset-0 cursor-pointer appearance-none rounded-md outline-none disabled:cursor-default"
             />
             {label}
@@ -275,7 +364,20 @@ function ItemForm({
           inline && "md:flex-row md:flex-wrap md:items-end md:gap-3",
         )}
       >
-        {kind === "contribution" ? (
+        {kind === "budget" ? (
+          <Field data-invalid={invalid("categoryId")} className={cell(2)}>
+            <FieldLabel htmlFor={fieldId("category")}>Categoria</FieldLabel>
+            <CategoryCombobox
+              id={fieldId("category")}
+              className={height}
+              categories={budgetCategories}
+              value={categoryId}
+              onValueChange={setCategoryId}
+              aria-invalid={invalid("categoryId")}
+            />
+            {errorFor("categoryId")}
+          </Field>
+        ) : kind === "contribution" ? (
           <Field data-invalid={invalid("reserveId")} className={cell(2)}>
             <FieldLabel htmlFor={fieldId("reserve")}>Reserva</FieldLabel>
             <ReserveCombobox
@@ -309,7 +411,7 @@ function ItemForm({
         <Field data-invalid={invalid("amount")} className={cell(1)}>
           <FieldLabel htmlFor={fieldId("amount")}>Valor</FieldLabel>
           <AmountInput
-            ref={kind === "contribution" ? firstField : undefined}
+            ref={kind === "contribution" || kind === "budget" ? firstField : undefined}
             id={fieldId("amount")}
             className={height}
             value={amount}
@@ -358,20 +460,22 @@ function ItemForm({
           </Field>
         )}
 
-        <Field data-invalid={invalid("date")} className={cell(1)}>
-          <FieldLabel htmlFor={fieldId("date")}>
-            {kind === "bill" ? "Pagar até" : "Data prevista"}
-          </FieldLabel>
-          <Input
-            id={fieldId("date")}
-            type="date"
-            className={height}
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            aria-invalid={invalid("date")}
-          />
-          {errorFor("date")}
-        </Field>
+        {kind !== "budget" && (
+          <Field data-invalid={invalid("date")} className={cell(1)}>
+            <FieldLabel htmlFor={fieldId("date")}>
+              {kind === "bill" ? "Pagar até" : "Data prevista"}
+            </FieldLabel>
+            <Input
+              id={fieldId("date")}
+              type="date"
+              className={height}
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              aria-invalid={invalid("date")}
+            />
+            {errorFor("date")}
+          </Field>
+        )}
 
         {inline && (
           // Outline: the sidebar's "Adicionar" keeps the accent.
