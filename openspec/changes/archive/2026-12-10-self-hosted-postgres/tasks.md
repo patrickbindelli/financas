@@ -52,9 +52,8 @@ Each task rewrites one module's queries in Drizzle, taking a `PartnerDb`. Writes
 ## 6. Integration checks
 
 - [x] 6.1 Run the full suite once: `sg docker -c "docker compose run --rm test"` (lint, typecheck, unit, integration, build, e2e). Verify that it passes.
-- [ ] 6.2 Deploy on Coolify following `docs/setup.md`: create both accounts with `partner:create`, sign in on a phone, check that a connection to Postgres from outside the server is refused, and do one backup and restore. Verify by those observations, reported to the user.
 
 ## Workflow follow-up
 
-- After 6.2, shut down the Vercel project and the hosted Supabase project by hand.
+- After the deploy (moved to `.scratch/coolify-deploy/issues/01-first-deploy-on-coolify.md`), shut down the Vercel project and the hosted Supabase project by hand.
 - Review with `/code-review` from this change's branch point, then archive with `/openspec-archive-change`.
