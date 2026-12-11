@@ -1,4 +1,3 @@
-import { Check } from "lucide-react";
 import Link from "next/link";
 import { Suspense, useId } from "react";
 
@@ -9,7 +8,6 @@ import { parsePeriod, PeriodStepper, periodParam } from "@/components/period-ste
 import { SignedAmount } from "@/components/signed-amount";
 import {
   type CalendarDate,
-  currentPeriod,
   formatDayMonth,
   formatPeriod,
   type Period,
@@ -18,7 +16,7 @@ import {
   today,
 } from "@/lib/dates/dates";
 import { formatBRL } from "@/lib/money/money";
-import { getOpeningBalance } from "@/lib/opening-balance/opening-balance";
+import { getExpectedBalance, getOpeningBalance } from "@/lib/opening-balance/opening-balance";
 import {
   budgetDifference,
   budgetLeft,
@@ -38,15 +36,18 @@ import {
 } from "@/lib/plan/plan";
 import { listReserves } from "@/lib/reserves/reserves";
 import { withPartner } from "@/db/with-partner";
+import { loadCashWindows } from "@/lib/cash-windows/load";
 import { categoriesByUse, getTotals, listPartners } from "@/lib/transactions/transactions";
 import { cn } from "@/lib/utils";
 
 import { OpeningBalanceSetup } from "../_opening-balance/opening-balance-setup";
 import { BudgetMenu, LaunchButton } from "./budget-menu";
+import { CashWindowsView } from "./cash-windows";
 import { CopyDialog } from "./copy-dialog";
 import { AddItemCard, type PlanOptions } from "./item-dialog";
 import { ItemMenu, RegisterButton } from "./item-menu";
 import { QuickRecord } from "./quick-record";
+import { BADGE, StateBadge } from "./state-badge";
 
 export default function PlanPage({ searchParams }: PageProps<"/plano">) {
   return (
@@ -72,7 +73,7 @@ const TITLE: Record<PlannedItemKind, string> = {
 };
 
 async function PlanView({ searchParams }: { searchParams: PageProps<"/plano">["searchParams"] }) {
-  const { periodo } = await searchParams;
+  const { periodo, visao } = await searchParams;
   return withPartner(async (db) => {
     const opening = await getOpeningBalance(db);
     if (!opening) {
@@ -86,12 +87,17 @@ async function PlanView({ searchParams }: { searchParams: PageProps<"/plano">["s
 
     // Browsable as on the Transactions page: from the Opening balance's Period
     // to the one after the current.
-    const current = currentPeriod();
+    // One reading of the clock, so the date and its Period can't disagree.
+    const date = today();
+    const current = periodOf(date);
     const first = periodOf(opening.date);
     const last = shiftPeriod(current, 1);
     const asked = parsePeriod(periodo) ?? current;
     const period = asked < first ? first : asked > last ? last : asked;
     const editable = isEditable(period, current);
+    // "Por salário" is offered on the Current Period only; elsewhere the
+    // param is ignored.
+    const bySalary = period === current && visao === "salario";
 
     const [items, budgets, totals, categories, reserves, partners, choices] = await Promise.all([
       listPlan(db, period),
@@ -102,6 +108,18 @@ async function PlanView({ searchParams }: { searchParams: PageProps<"/plano">["s
       listPartners(db),
       editable ? copyChoices(db, period) : Promise.resolve([]),
     ]);
+    const windows = bySalary
+      ? await getExpectedBalance(db).then((expected) =>
+          expected === null
+            ? null
+            : loadCashWindows(db, {
+                today: date,
+                current,
+                expectedBalance: expected,
+                currentItems: items,
+              }),
+        )
+      : null;
 
     const options: PlanOptions = {
       categories: categories.map(({ id, name, color, icon }) => ({ id, name, color, icon })),
@@ -115,7 +133,7 @@ async function PlanView({ searchParams }: { searchParams: PageProps<"/plano">["s
         .map(({ id, name, color, icon }) => ({ id, name, color, icon })),
       reserves: reserves.active.map(({ id, name, color, icon }) => ({ id, name, color, icon })),
       partners,
-      today: today(),
+      today: date,
     };
     const previous = shiftPeriod(period, -1);
     const section = (kind: PlannedItemKind, className: string) => (
@@ -155,11 +173,26 @@ async function PlanView({ searchParams }: { searchParams: PageProps<"/plano">["s
           budgets={budgets}
           leftover={totals.leftover}
           editable={editable}
+          viewToggle={period === current ? <ViewToggle bySalary={bySalary} /> : null}
         />
 
         {editable && <AddItemCard period={period} options={options} />}
 
-        {items.length === 0 && budgets.length === 0 ? (
+        {bySalary ? (
+          <>
+            {items.length === 0 && budgets.length === 0 && (
+              <EmptyPlan period={period} editable={editable} canCopy={choices.length > 0} />
+            )}
+            {windows ? (
+              <CashWindowsView result={windows} today={options.today} options={options} />
+            ) : (
+              <p className="max-w-prose rounded-xl border border-dashed p-6 text-sm text-muted-foreground">
+                Nada pendente nos planos de {formatPeriod(current)} e{" "}
+                {formatPeriod(shiftPeriod(current, 1))}.
+              </p>
+            )}
+          </>
+        ) : items.length === 0 && budgets.length === 0 ? (
           <EmptyPlan period={period} editable={editable} canCopy={choices.length > 0} />
         ) : (
           // Bills and Budgets hold most of a month's Plan: on desktop they
@@ -188,6 +221,33 @@ async function PlanView({ searchParams }: { searchParams: PageProps<"/plano">["s
 }
 
 /**
+ * The Current Period's two views: grouped by kind, or by Cash window. Links
+ * styled as a segmented control.
+ */
+function ViewToggle({ bySalary }: { bySalary: boolean }) {
+  const option = (label: string, href: string, active: boolean) => (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "rounded-md px-3 py-1 text-sm font-medium transition-colors",
+        active
+          ? "bg-background text-foreground shadow-sm"
+          : "text-muted-foreground hover:text-foreground",
+      )}
+    >
+      {label}
+    </Link>
+  );
+  return (
+    <nav aria-label="Visão do plano" className="flex w-fit gap-1 self-center rounded-lg bg-muted p-1">
+      {option("Por tipo", "/plano", !bySalary)}
+      {option("Por salário", "/plano?visao=salario", bySalary)}
+    </nav>
+  );
+}
+
+/**
  * The Period stepper, with how the Projected leftover is reached for an
  * editable Plan: the Leftover so far, plus what's still to come in, minus
  * what's still to go out and what the Budgets have left. A past Plan shows its Leftover; its groups show
@@ -201,6 +261,7 @@ function PlanSummary({
   budgets,
   leftover,
   editable,
+  viewToggle,
 }: {
   period: Period;
   previousHref: string | null;
@@ -209,6 +270,8 @@ function PlanSummary({
   budgets: BudgetEntry[];
   leftover: number;
   editable: boolean;
+  /** "Por tipo" | "Por salário", on the Current Period only. */
+  viewToggle: React.ReactNode;
 }) {
   const id = useId();
   const parts = projectedParts(leftover, items, budgets);
@@ -223,6 +286,7 @@ function PlanSummary({
         previousHref={previousHref}
         nextHref={nextHref}
       />
+      {viewToggle}
       {(items.length > 0 || budgets.length > 0) &&
         (editable ? (
           <dl className="grid flex-1 grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-6">
@@ -484,35 +548,6 @@ function PlanRow({
       )}
     </li>
   );
-}
-
-const BADGE = "inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-medium";
-
-const DONE_BADGE: Record<PlannedItemKind, string> = {
-  income: "Recebida",
-  bill: "Paga",
-  contribution: "Guardada",
-};
-
-const LATE_BADGE: Record<PlannedItemKind, string> = {
-  income: "Não recebida",
-  bill: "Atrasada",
-  contribution: "",
-};
-
-function StateBadge({ kind, state }: { kind: PlannedItemKind; state: ReturnType<typeof itemState> }) {
-  if (state === "fulfilled") {
-    return (
-      <span className={cn(BADGE, "bg-done/15 text-done")}>
-        <Check aria-hidden className="size-3" />
-        {DONE_BADGE[kind]}
-      </span>
-    );
-  }
-  if (state === "late") {
-    return <span className={cn(BADGE, "bg-late/15 text-late")}>{LATE_BADGE[kind]}</span>;
-  }
-  return <span className={cn(BADGE, "bg-pending/15 text-pending")}>Pendente</span>;
 }
 
 function ItemDifference({ item }: { item: PlanEntry }) {

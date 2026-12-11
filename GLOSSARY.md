@@ -126,6 +126,14 @@ _Avoid_: Limit, cap, envelope
 **Planned contribution**:
 The amount a Plan intends to move into a given Reserve during a Period.
 
+**Cash window**:
+The days from one pending Planned income's Expected date up to the day before the next one's, across Period boundaries if needed. The first window starts today, with the Expected balance. Each later window starts with what the previous one left plus its Planned income. Windows reach no further than the end of the next Period.
+_Avoid_: Pay cycle, interval, janela
+
+**Free cash**:
+What can be spent in a Cash window without leaving any later window short. It is never below zero. A window is short when the pending Planned bills and Planned contributions in it and before it would leave it negative even if nothing else were spent.
+_Avoid_: Leftover (that's the Period's), sobra, saldo, available balance
+
 **Difference**:
 How far reality moved from the Plan, signed by its effect on the Leftover: for a fulfilled Planned item, between its Transaction and the planned amount; for a Budget once its Period is over, between what was spent and the Budget. A Planned bill paid R$ 32 above plan has a Difference of −R$ 32. Pending items have none.
 _Avoid_: Variance, deviation, savings, economia

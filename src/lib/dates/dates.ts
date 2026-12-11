@@ -79,7 +79,7 @@ export function shiftPeriod(period: Period, by: number): Period {
 }
 
 /** The day before a date. */
-function dayBefore(date: CalendarDate): CalendarDate {
+export function dayBefore(date: CalendarDate): CalendarDate {
   const [year, month, day] = date.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10);
 }
@@ -90,7 +90,7 @@ function firstDayOf(period: Period): CalendarDate {
 }
 
 /** A Period's last day: the day before the next Period's first day. */
-function lastDayOf(period: Period): CalendarDate {
+export function lastDayOf(period: Period): CalendarDate {
   return dayBefore(firstDayOf(shiftPeriod(period, 1)));
 }
 
