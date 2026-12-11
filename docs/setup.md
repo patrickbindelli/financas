@@ -44,6 +44,8 @@ pnpm dev                     # http://localhost:3000
 
 It leaves accounts that already exist alone, so it's safe to run again. Never run it against production.
 
+For something to click through, `pnpm db:seed:demo` fills the ledger with about two months of simulated finances, dated relative to today: an Opening balance at the start of the Period two before the Current one, salaries, bills, Card bills, day-to-day Expenses, Reserves with Contributions and yields, and Plans with Budgets through the next Period. In the Current Period, bills due from today on are still pending and Condomínio is Late. It leaves a ledger that already has data alone; `pnpm db:seed:demo --reset` wipes the ledger (Budgets, Planned items, Transactions, Reserves, Balance adjustments, the Opening balance) and seeds it again. Accounts and Categories stay. The e2e tests reset the same database's ledger, so run it again after them.
+
 ### Changing the schema
 
 Tables live in `src/db/schema.ts`. After changing it, run `pnpm db:generate` to write a migration into `drizzle/`, then `pnpm db:migrate`. Database rules (guards, checks, views) are PL/pgSQL in hand-written migrations: `pnpm exec drizzle-kit generate --custom --name <name>` makes an empty one. Never edit a migration that is on `main`: CI refuses it.

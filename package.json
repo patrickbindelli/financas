@@ -16,6 +16,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx scripts/seed.ts",
+    "db:seed:demo": "tsx scripts/seed-demo.ts",
     "partner:create": "tsx scripts/partner.ts create",
     "partner:set-password": "tsx scripts/partner.ts set-password",
     "build:scripts": "esbuild scripts/migrate.ts scripts/partner.ts --bundle --platform=node --target=node24 --format=cjs --external:pg-native --outdir=dist/scripts"
