@@ -8,7 +8,7 @@ import { SignedAmount } from "@/components/signed-amount";
 import { SpendingByCategory } from "@/components/spending-by-category";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { currentPeriod, formatPeriod, type Period, today } from "@/lib/dates/dates";
+import { formatPeriod, type Period, periodOf, today } from "@/lib/dates/dates";
 import { sum } from "@/lib/money/money";
 import {
   getExpectedBalance,
@@ -18,6 +18,7 @@ import {
 import { listBudgets, listPlan, projectedLeftover } from "@/lib/plan/plan";
 import { listReserves, type Reserve } from "@/lib/reserves/reserves";
 import { withPartner } from "@/db/with-partner";
+import { loadCashWindows } from "@/lib/cash-windows/load";
 import { groupByDay } from "@/lib/transactions/display";
 import {
   getSpendingByCategory,
@@ -32,6 +33,7 @@ import {
 
 import { ExpectedBalanceInfo } from "./_opening-balance/expected-balance-info";
 import { OpeningBalanceSetup } from "./_opening-balance/opening-balance-setup";
+import { CashWindowCard } from "./plano/cash-windows";
 import { RecentTimeline } from "./transacoes/timeline";
 
 /** How many of the Current Period's Transactions home shows. */
@@ -56,7 +58,9 @@ async function Summary() {
     ]);
     if (!opening || expected === null) return <OpeningBalanceSetup today={today()} />;
 
-    const period = currentPeriod();
+    // One reading of the clock, so the date and its Period can't disagree.
+    const date = today();
+    const period = periodOf(date);
     const [totals, spending, transactions, partners, reserves, plan, budgets] = await Promise.all([
       getTotals(db, period),
       getSpendingByCategory(db, period),
@@ -71,12 +75,19 @@ async function Summary() {
       plan.length > 0 || budgets.length > 0
         ? projectedLeftover(totals.leftover, plan, budgets)
         : null;
+    const windows = await loadCashWindows(db, {
+      today: date,
+      current: period,
+      expectedBalance: expected,
+      currentItems: plan,
+    });
 
     return (
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <div className="flex flex-col gap-6">
           <ExpectedBalance amount={expected} opening={opening} />
           <PeriodSummary period={period} totals={totals} projected={projected} spending={spending} />
+          {windows && <CashWindowCard result={windows} today={date} />}
           {reserves.active.length > 0 && <ReservesCard reserves={reserves.active} />}
         </div>
         <LatestTransactions transactions={transactions} partners={partners} />
